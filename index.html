@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ms">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#10304a">
+  <title>SMART eRPH</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%2310304a'/%3E%3Ctext x='16' y='21' font-family='Arial' font-weight='800' font-size='13' text-anchor='middle' fill='white'%3Ee%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<!-- Skrin log masuk -->
+<div id="login" class="login" hidden>
+  <div class="login-card">
+    <div class="logo" id="login-logo">eR</div>
+    <h1>SMART eRPH</h1>
+    <p class="sub" id="login-sub">Sistem Pengurusan Rancangan Pengajaran Harian</p>
+    <div id="login-live" hidden>
+      <button class="btn primary" id="btn-google" type="button">Log masuk dengan Google</button>
+      <div class="or">atau pautan emel</div>
+      <form id="form-otp">
+        <div class="field"><label for="otp-email">Emel</label><input id="otp-email" type="email" placeholder="nama@moe-dl.edu.my" autocomplete="email" required></div>
+        <button class="btn" type="submit">Hantar pautan log masuk</button>
+      </form>
+    </div>
+    <div id="login-demo" hidden>
+      <div class="alert info" style="text-align:left;margin-bottom:14px"><div class="grow"><b>Mod demo</b>Data contoh disimpan dalam pelayar ini sahaja. Pilih peranan untuk mencuba.</div></div>
+      <div class="stack-s" id="demo-roles"></div>
+    </div>
+    <p class="hint" id="login-msg" style="margin-top:14px"></p>
+    <p class="hint" style="margin-top:12px"><a href="manual.html" target="_blank" rel="noopener">Manual pengguna</a></p>
+  </div>
+</div>
+
+<!-- Aplikasi -->
+<div id="app" class="app" hidden>
+  <aside class="side" id="side">
+    <div class="brand">
+      <div class="logo" id="brand-logo">SA</div>
+      <div><b>SMART eRPH</b><small id="brand-school">SK Taman Anggerik</small></div>
+    </div>
+    <nav class="nav" id="nav"></nav>
+    <div class="side-foot">
+      <div class="semester"><small>Semesta Anggerik</small><b id="brand-moto">Tetap Unggul</b></div>
+      <a class="logout" href="manual.html" target="_blank" rel="noopener" style="text-decoration:none"><span data-icon="book"></span> Manual Pengguna</a>
+      <button class="logout" id="btn-logout" type="button"><span data-icon="logout"></span> Log Keluar</button>
+    </div>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+  <div class="main">
+    <div class="demo-bar" id="demo-bar" hidden>
+      <b>MOD DEMO</b><span>Data contoh dalam pelayar ini.</span>
+      <span>Log masuk sebagai: <select id="demo-switch"></select></span>
+      <button type="button" id="demo-reset">Set semula data demo</button>
+    </div>
+    <header class="top">
+      <div class="row" style="gap:12px;flex-wrap:nowrap">
+        <button class="hamburger" id="btn-menu" type="button" aria-label="Menu"><span data-icon="menu"></span></button>
+        <div class="top-title"><b>Sistem Pengurusan eRPH</b><small id="top-sub"></small></div>
+      </div>
+      <a class="userchip" href="#/profil" id="userchip" style="text-decoration:none"></a>
+    </header>
+    <main class="content" id="view"></main>
+  </div>
+</div>
+
+<div id="modal-root"></div>
+<div id="toasts"></div>
+
+<script src="js/config.js"></script>
+<script src="js/core.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/api.js"></script>
+<script src="js/templates.js"></script>
+<script src="js/pages/dashboard.js"></script>
+<script src="js/pages/jadual.js"></script>
+<script src="js/pages/rph.js"></script>
+<script src="js/pages/pbd.js"></script>
+<script src="js/pages/minggu.js"></script>
+<script src="js/pages/pengesahan.js"></script>
+<script src="js/pages/relief.js"></script>
+<script src="js/pages/laporan.js"></script>
+<script src="js/pages/profil.js"></script>
+<script src="js/pages/tetapan.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

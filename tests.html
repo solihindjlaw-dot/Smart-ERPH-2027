@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="ms">
+<head>
+  <meta charset="utf-8">
+  <title>SMART eRPH — Ujian logik</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { font: 14px/1.5 system-ui, sans-serif; margin: 24px; color: #12263a; }
+    h1 { font-size: 20px; } .ok { color: #0b7a52; } .bad { color: #c0392b; font-weight: 700; }
+    li { margin: 2px 0; } code { background: #eef4f3; padding: 1px 5px; border-radius: 4px; }
+    #sum { font-size: 16px; font-weight: 700; margin: 10px 0; }
+  </style>
+</head>
+<body>
+<h1>SMART eRPH — Ujian logik (mod demo)</h1>
+<p>Buka dengan <code>tests.html?hari=2026-11-10</code>. Ujian ini menetapkan semula data demo.</p>
+<div id="sum">Menjalankan…</div>
+<ul id="out"></ul>
+
+<script src="js/config.js"></script>
+<script>window.ERPH_CONFIG.MODE = 'demo';</script>
+<script src="js/core.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/api.js"></script>
+<script>
+(async function () {
+  var pass = 0, fail = 0, out = document.getElementById('out');
+  function log(ok, name, extra) {
+    (ok ? pass++ : fail++);
+    var li = document.createElement('li'); li.className = ok ? 'ok' : 'bad';
+    li.textContent = (ok ? '✔ ' : '✘ ') + name + (!ok && extra ? ' — ' + extra : ''); out.appendChild(li);
+  }
+  function eq(a, b, name) { log(JSON.stringify(a) === JSON.stringify(b), name, 'dapat ' + JSON.stringify(a) + ', jangka ' + JSON.stringify(b)); }
+  function yes(c, name, extra) { log(!!c, name, extra); }
+  async function rejects(p, code, name) {
+    try { await p; log(false, name, 'sepatutnya gagal'); } catch (e) { log(!code || e.code === code, name, 'kod ' + e.code + ': ' + e.message); }
+  }
+  var as = function (emel) { ERPH.demoSwitch(emel); };
+  var api = ERPH.api, CU = ERPH_CORE.util;
+
+  try {
+    ERPH.demoReset();
+    // ---------- bootstrap
+    as('guru1@demo.erph');
+    var b = await api('bootstrap');
+    eq(b.user.peranan, 'guru', 'guru1 berperanan guru');
+    yes(b.minggu.length === 8, '8 minggu disemai');
+    var cur = b.minggu.filter(function (m) { return m.id === b.minggu_semasa; })[0];
+    yes(cur && cur.id === 'w0', 'minggu semasa = w0', JSON.stringify(cur));
+    eq(b.tertunggak, [], 'guru1 tiada minggu tertunggak');
+    as('penyelia@demo.erph'); b = await api('bootstrap');
+    eq(b.tertunggak.length, 1, 'penyelia tertunggak 1 minggu (w2)');
+    as('guru1@demo.erph');
+
+    // ---------- RPH: sah & hantar
+    var m0 = cur, d = m0.mula;
+    var base = { minggu_id: 'w0', tarikh: CU.addDays(d, 3), masa_mula: '10:00', masa_tamat: '11:00', subjek: 'Matematik', kelas: '1 Bestari' };
+    await rejects(api('rph.simpan', Object.assign({}, base, { tarikh: CU.addDays(d, 10) })), 'SAH', 'tarikh luar minggu ditolak');
+    await rejects(api('rph.simpan', Object.assign({}, base, { masa_tamat: '09:00' })), 'SAH', 'masa tamat < mula ditolak');
+    await rejects(api('rph.simpan', Object.assign({}, base, { kelas: '' })), 'SAH', 'kelas kosong ditolak');
+    var r = await api('rph.simpan', base);
+    eq(r.status, 'Draf', 'RPH baharu = Draf'); eq(r.tahun, '1', 'tahun diteka daripada kelas'); eq(r.templat, 'BM', 'templat teka BM');
+    await rejects(api('rph.hantar', { id: r.id }), 'SAH', 'hantar tanpa kandungan ditolak');
+    r = await api('rph.simpan', Object.assign({}, base, { id: r.id, standard_pembelajaran: '1.1.1 x', objektif: 'obj', aktiviti: 'akt' }));
+    r = await api('rph.hantar', { id: r.id });
+    eq(r.status, 'Dihantar', 'hantar -> Dihantar');
+    await rejects(api('rph.simpan', Object.assign({}, base, { id: r.id, objektif: 'lain' })), 'STATUS', 'edit selepas hantar ditolak');
+    r = await api('rph.refleksi', { id: r.id, refleksi: 'ok baik' });
+    eq(r.refleksi, 'ok baik', 'refleksi boleh diisi selepas hantar');
+    r = await api('rph.tarik', { id: r.id }); eq(r.status, 'Draf', 'tarik balik -> Draf');
+    await rejects(api('rph.padam', { id: 'tiada' }), 'TIADA', 'padam RPH tiada ditolak');
+
+    // templat tekaan
+    var tj = await api('rph.simpan', { minggu_id: 'w0', tarikh: d, masa_mula: '12:00', masa_tamat: '12:30', subjek: 'Pendidikan Islam (Jawi)', kelas: '2 Cekal' });
+    eq(tj.templat, 'JAWI', 'templat JAWI diteka'); await api('rph.padam', { id: tj.id });
+    eq(CU.teka_templat('اللغة العربية'), 'ARAB', 'nama subjek Arab (DSKP) -> templat ARAB');
+    eq(CU.teka_templat('ڤنديديقن اسلام'), 'JAWI', 'nama subjek Jawi (DSKP) -> templat JAWI');
+    eq(CU.templatDariBahasa('BA'), 'ARAB', 'bahasa BA -> ARAB'); eq(CU.templatDariBahasa('BC'), '', 'bahasa BC tiada templat');
+    // medan baharu: tajuk & aktiviti pengembangan (templat Jawi/Arab: Pendahuluan + Pengembangan)
+    var tk = await api('rph.simpan', { minggu_id: 'w0', tarikh: d, masa_mula: '12:00', masa_tamat: '12:30', subjek: 'ڤنديديقن اسلام', kelas: '2 Cekal', tajuk: 'Surah Al-Fatihah', standard_kandungan: 'sk', objektif: 'ob', aktiviti_pengembangan: 'pengembangan sahaja' });
+    eq(tk.templat, 'JAWI', 'subjek Jawi -> templat JAWI'); eq(tk.tajuk, 'Surah Al-Fatihah', 'tajuk disimpan');
+    tk = await api('rph.hantar', { id: tk.id }); eq(tk.status, 'Dihantar', 'Jawi/Arab: aktiviti pengembangan memadai untuk hantar');
+    await api('rph.tarik', { id: tk.id }); await api('rph.padam', { id: tk.id });
+
+    // ---------- salin & jana
+    var sOld = await api('rph.salin', { ke: 'w0' }); eq(sOld.disalin, 0, 'salin minggu lepas -> w0: semua sudah wujud (dilangkau, bukan pendua)');
+    as('admin@demo.erph');
+    var wX = await api('minggu.simpan', { no: 46, mula: CU.addDays(d, 7), tamat: CU.addDays(d, 11) });
+    as('guru1@demo.erph');
+    var nW0 = (await api('rph.senarai', { minggu_id: 'w0' })).rph.length;
+    var s1 = await api('rph.salin', { dari: 'w0', ke: wX.id });
+    eq(s1.disalin, nW0, 'salin minggu lepas menyalin semua RPH (' + s1.disalin + ')');
+    var s2 = await api('rph.salin', { dari: 'w0', ke: wX.id }); eq(s2.disalin, 0, 'salin kali kedua tiada pendua');
+    var copy = (await api('rph.senarai', { minggu_id: wX.id })).rph;
+    yes(copy.length === nW0 && copy.every(function (x) { return x.status === 'Draf' && x.refleksi === '' && x.ulasan === '' && x.tarikh >= wX.mula; }), 'salinan = Draf tanpa refleksi/ulasan, tarikh dianjak +7 hari');
+    as('admin@demo.erph'); await api('rph.padam', { id: copy[0].id }); // admin boleh padam
+    log(true, 'admin boleh padam RPH guru');
+    as('guru1@demo.erph');
+    var jn = await api('rph.jana', { minggu_id: 'w0' }); yes(jn.dijana >= 1, 'jana dari jadual (' + jn.dijana + ' draf)');
+    var jn2 = await api('rph.jana', { minggu_id: 'w0' }); eq(jn2.dijana, 0, 'jana kali kedua tiada pendua');
+
+    // ---------- kunci minggu
+    as('admin@demo.erph'); await api('minggu.status', { id: 'w0', status: 'Tutup' });
+    as('guru2@demo.erph'); // guru2 hanya ada RPH Dihantar -> "siap"
+    var sn = await api('rph.senarai', { minggu_id: 'w0' }); yes(!!sn.kunci, 'guru2 (siap) dikunci pada minggu ditutup');
+    await rejects(api('rph.simpan', { minggu_id: 'w0', tarikh: d, masa_mula: '13:00', masa_tamat: '14:00', subjek: 'Bahasa Arab', kelas: '2 Cekal' }), 'TUTUP', 'guru siap tidak boleh tambah RPH baharu');
+    as('guru1@demo.erph'); sn = await api('rph.senarai', { minggu_id: 'w0' });
+    eq(sn.kunci, '', 'guru1 (ada draf) tidak dikunci'); yes(sn.tertunggak, 'guru1 ditanda tertunggak (merah)');
+    b = await api('bootstrap'); yes(b.tertunggak.indexOf('w0') >= 0, 'bootstrap guru1 senaraikan w0 tertunggak');
+    var ok1 = await api('rph.simpan', { minggu_id: 'w0', tarikh: d, masa_mula: '13:00', masa_tamat: '14:00', subjek: 'Matematik', kelas: '1 Bestari' });
+    yes(!!ok1.id, 'guru1 masih boleh tambah RPH walaupun minggu ditutup'); await api('rph.padam', { id: ok1.id });
+    as('admin@demo.erph'); await api('minggu.status', { id: 'w0', status: 'Buka' });
+
+    // ---------- pengesahan
+    as('penyelia@demo.erph');
+    var wait = await api('pengesahan.senarai', { minggu_id: 'w0' });
+    yes(wait.length >= 2, 'penyelia nampak RPH menunggu (' + wait.length + ')');
+    await rejects(api('rph.kembalikan', { id: wait[0].id, ulasan: '' }), 'SAH', 'kembalikan tanpa ulasan ditolak');
+    var back = await api('rph.kembalikan', { id: wait[0].id, ulasan: 'Lengkapkan kriteria' });
+    eq(back.status, 'Perlu Pembetulan', 'kembalikan -> Perlu Pembetulan');
+    var sah = await api('rph.sahkan', { id: wait[1].id, ulasan: 'Baik' }); eq(sah.status, 'Disahkan', 'sahkan -> Disahkan');
+    as('guru1@demo.erph');
+    await rejects(api('rph.sahkan', { id: wait[1].id }), 'IZIN', 'guru tidak boleh sahkan');
+    var fixed = await api('rph.simpan', Object.assign({}, back, { kriteria: 'kriteria baru' })); eq(fixed.status, 'Perlu Pembetulan', 'guru boleh edit RPH dikembalikan');
+    await api('rph.hantar', { id: back.id });
+    as('admin@demo.erph');
+    var own = (await api('rph.senarai', { minggu_id: 'w0' })).rph[0];
+    await rejects(api('rph.sahkan', { id: own.id }), null, 'admin tidak boleh sahkan RPH sendiri');
+    // penyelia hanya nampak seliaan sendiri
+    as('guru2@demo.erph');
+    await rejects(api('rph.senarai', { minggu_id: 'w0', guru: 'guru1@demo.erph' }), 'IZIN', 'guru tidak boleh lihat RPH guru lain');
+    await rejects(api('minggu.simpan', { no: 99, mula: '2030-01-01', tamat: '2030-01-05' }), 'IZIN', 'guru tidak boleh urus minggu');
+    await rejects(api('laporan', {}), 'IZIN', 'guru tidak boleh buka laporan');
+
+    // ---------- PBD
+    as('guru1@demo.erph');
+    var rp = (await api('rph.senarai', { minggu_id: 'w0' })).rph.filter(function (x) { return x.kelas === '1 Alamanda'; })[0];
+    var pm = await api('pbd.muat', { rph_id: rp.id }); eq(pm.murid.length, 8, '8 murid dalam 1 Alamanda');
+    await api('pbd.simpan', { rph_id: rp.id, rekod: [
+      { murid_id: pm.murid[0].id, tp: '3', evidens_url: 'data:x', catatan: 'ok' }, { murid_id: pm.murid[1].id, tp: '5' }, { murid_id: pm.murid[2].id, tp: '9' }, { murid_id: 'bukan-murid', tp: '2' }] });
+    var ps = await api('pbd.senarai', { minggu_id: 'w0', kelas: 'semua' });
+    var row = ps.rph.filter(function (x) { return x.id === rp.id; })[0]; eq(row.dinilai, 2, 'PBD: 2 murid dinilai (TP9 & bukan-murid diabaikan)');
+    pm = await api('pbd.muat', { rph_id: rp.id }); eq(pm.murid[0].tp, '3', 'TP dimuat semula'); eq(pm.murid[0].evidens_url, 'data:x', 'evidens disimpan');
+    await api('pbd.simpan', { rph_id: rp.id, rekod: pm.murid.map(function (m) { return { murid_id: m.id, tp: '4' }; }) });
+    ps = await api('pbd.senarai', { minggu_id: 'w0', kelas: 'semua' }); row = ps.rph.filter(function (x) { return x.id === rp.id; })[0]; yes(row.lengkap, 'PBD lengkap apabila semua murid dinilai');
+    var all = await api('pbd.senarai', { minggu_id: 'semua', kelas: 'semua' });
+    yes(all.rph.every(function (x) { return !x.lengkap && x.jumlah_murid > 0; }), 'paparan "semua minggu" hanya senaraikan yang belum lengkap');
+    as('guru2@demo.erph');
+    await rejects(api('pbd.simpan', { rph_id: rp.id, rekod: [] }), null, 'guru lain tidak boleh simpan PBD');
+
+    // ---------- jadual import
+    as('guru2@demo.erph');
+    var imp = await api('jadual.import', { mod: 'tambah', rows: [
+      { hari: 'Jumaat', masa_mula: '7.30', masa_tamat: '8.30', subjek: 'Bahasa Arab', kelas: '3 Dahlia' },
+      { hari: '2', masa_mula: '1:30 PM', masa_tamat: '2:30 PM', subjek: 'Sains', kelas: '3 Dahlia' },
+      { hari: 'Hari Salah', masa_mula: '07:30', masa_tamat: '08:30', subjek: 'X' },
+      { hari: 'Isnin', masa_mula: '09:00', masa_tamat: '08:00', subjek: 'Y' }] });
+    eq(imp.ditambah, 2, 'import jadual: 2 sah'); eq(imp.ralat.length, 2, 'import jadual: 2 ralat');
+    var jd = await api('jadual.senarai', {}); yes(jd.some(function (s) { return s.masa_mula === '13:30' && +s.hari === 2; }), 'masa 1:30 PM -> 13:30');
+    yes(jd.some(function (s) { return s.masa_mula === '07:30' && +s.hari === 5; }), 'masa 7.30 -> 07:30');
+    var imp2 = await api('jadual.import', { mod: 'tambah', rows: [{ hari: 'Jumaat', masa_mula: '7.30', masa_tamat: '8.30', subjek: 'Bahasa Arab', kelas: '3 Dahlia' }] });
+    eq(imp2.dilangkau, 1, 'import jadual: pendua dilangkau');
+
+    // ---------- murid & pustaka (admin)
+    as('admin@demo.erph');
+    var mi = await api('murid.import', { rows: [{ id: 'Z1', nama: 'Murid Baru', kelas: '5 Mawar' }, { id: 'Z1', nama: 'Dup', kelas: '5 Mawar' }, { nama: 'Tiada Kelas', kelas: '' }, { nama: 'Auto Id', kelas: '5 Mawar' }] });
+    eq(mi.ditambah, 2, 'murid import: 2 ditambah'); eq(mi.ralat.length, 2, 'murid import: 2 ralat (dup & tiada kelas)');
+    var ms = await api('murid.senarai', { kelas: '5 Mawar' }); eq(ms.jumlah, 2, 'murid 5 Mawar = 2');
+    var pi = await api('pustaka.import', { rows: [
+      { subjek: 'Sains', tahun: '3', bahasa: 'BM', tajuk: 'Kemahiran Saintifik', standard_kandungan: '1.1 Kemahiran proses sains', standard_pembelajaran: '1.1.1 Memerhati' },
+      { subjek: 'Sains', tahun: '2&3', bahasa: 'BM', tajuk: 'Tumbuhan', standard_kandungan: '2.1 Tumbuhan', standard_pembelajaran: '2.1.1 Mengenal bahagian tumbuhan' },
+      { subjek: '', standard_kandungan: 'x' }] });
+    eq(pi.ditambah, 2, 'pustaka import: 2 ditambah'); eq(pi.ralat.length, 1, 'pustaka import: 1 ralat');
+    var pi2 = await api('pustaka.import', { rows: [{ subjek: 'Sains', tahun: '3', bahasa: 'BM', tajuk: 'Kemahiran Saintifik', standard_kandungan: '1.1 Kemahiran proses sains', standard_pembelajaran: '1.1.1 Memerhati' }] });
+    eq(pi2.dikemaskini, 1, 'pustaka import ulang = kemas kini, bukan pendua');
+    var pc = await api('pustaka.cari', { subjek: 'sains', tahun: '3' }); eq(pc.length, 2, 'pustaka.cari: tahun 3 padan "3" dan "2&3", tidak sensitif huruf');
+    eq((await api('pustaka.cari', { subjek: 'sains', tahun: '2' })).length, 1, 'tahun 2 padan "2&3" sahaja');
+    eq((await api('pustaka.cari', { subjek: 'sains', tajuk: 'Tumbuhan' })).length, 1, 'cari ikut tajuk');
+    var tjk = await api('pustaka.tajuk', { subjek: 'Sains', tahun: '3' }); eq(tjk.length, 2, 'senarai tajuk bagi subjek + tahun');
+    var rg = await api('pustaka.ringkas', {}); yes(rg.some(function (x) { return x.subjek === 'ENGLISH' && x.templat === 'BI'; }), 'ringkas: ENGLISH -> templat BI');
+    yes(rg.some(function (x) { return x.bahasa === 'BA' && x.templat === 'ARAB'; }), 'ringkas: bahasa BA -> templat ARAB');
+    yes(CU.tahunPadan('PRA SEKOLAH', 'Prasekolah') && !CU.tahunPadan('4&5', '3') && CU.tahunPadan('', '6'), 'tahunPadan: pra sekolah, julat, kosong');    as('guru1@demo.erph'); await rejects(api('pustaka.tambah', { subjek: 'X', standard_kandungan: 'y' }), 'IZIN', 'guru tidak boleh tambah pustaka');
+
+    // ---------- minggu
+    as('admin@demo.erph');
+    await rejects(api('minggu.simpan', { no: 46, mula: cur.mula, tamat: cur.tamat }), 'SAH', 'minggu bertindih ditolak');
+    await rejects(api('minggu.padam', { id: 'w0' }), 'SAH', 'padam minggu ada RPH ditolak');
+    var nm = await api('minggu.simpan', { no: 50, mula: CU.addDays(cur.mula, 14), tamat: CU.addDays(cur.mula, 18) }); eq(nm.status, 'Buka', 'minggu baharu = Buka');
+    await api('minggu.padam', { id: nm.id }); log(true, 'minggu kosong boleh dipadam');
+
+    // ---------- dashboard & relief
+    as('guru1@demo.erph');
+    var db1 = await api('dashboard'); yes(db1.minggu && db1.minggu.id === 'w0', 'dashboard: minggu semasa');
+    var today = db1.jadual_hari_ini.filter(function (x) { return x.jenis === 'jadual'; });
+    yes(today.length >= 1 && today[0].rph_id, 'dashboard: slot hari ini dipadankan dengan RPH (hari=' + db1.hari_ini + ')');
+    as('admin@demo.erph');
+    await rejects(api('relief.simpan', { tarikh: db1.hari_ini, guru_asal: 'guru2@demo.erph', guru_relief: 'guru2@demo.erph', masa_mula: '08:00', masa_tamat: '09:00' }), 'SAH', 'relief guru sama ditolak');
+    var rl = await api('relief.simpan', { tarikh: db1.hari_ini, guru_asal: 'guru2@demo.erph', guru_relief: 'guru1@demo.erph', masa_mula: '11:00', masa_tamat: '12:00', subjek: 'Pendidikan Islam', kelas: '2 Cekal' });
+    as('guru1@demo.erph'); db1 = await api('dashboard'); eq(db1.relief_hari_ini, 1, 'relief dipaparkan pada dashboard guru relief');
+    yes(db1.jadual_hari_ini.some(function (x) { return x.jenis === 'relief'; }), 'relief masuk Jadual Hari Ini');
+
+    // ---------- laporan
+    as('penyelia@demo.erph');
+    var lp = await api('laporan', { minggu_id: 'w0' });
+    yes(lp.kpi.jumlah >= 5 && lp.kpi.guru_terlibat >= 2, 'laporan: KPI (' + JSON.stringify(lp.kpi) + ')');
+    yes(Array.isArray(lp.belum_hantar), 'laporan: senarai belum hantar');
+    var lp2 = await api('laporan', { minggu_id: 'w0', status: 'Disahkan' }); yes(lp2.senarai.every(function (x) { return x.status === 'Disahkan'; }), 'laporan: tapis status');
+
+    // ---------- pengurusan guru
+    as('admin@demo.erph');
+    await rejects(api('guru.kemaskini', { emel: 'admin@demo.erph', peranan: 'guru' }), 'SAH', 'tidak boleh nyahpromosi admin terakhir');
+    await rejects(api('guru.kemaskini', { emel: 'guru1@demo.erph', penyelia: 'guru2@demo.erph' }), 'SAH', 'penyelia mesti pentadbir/penyelia');
+    var gk = await api('guru.kemaskini', { emel: 'guru3@demo.erph', penyelia: 'penyelia@demo.erph' }); eq(gk.penyelia, 'penyelia@demo.erph', 'tetapkan penyelia guru3');
+    var gt = await api('guru.tambah', { emel: 'baru@moe-dl.edu.my', nama: 'Cikgu Baru' }); eq(gt.peranan, 'guru', 'pra-daftar guru');
+    await rejects(api('guru.tambah', { emel: 'baru@moe-dl.edu.my' }), 'SAH', 'emel guru berganda ditolak');
+  } catch (e) {
+    log(false, 'RALAT TIDAK DIJANGKA', (e && e.stack) || e);
+  }
+  var s = document.getElementById('sum');
+  s.textContent = pass + ' lulus, ' + fail + ' gagal'; s.className = fail ? 'bad' : 'ok';
+  window.__TEST_RESULT = { pass: pass, fail: fail, failures: Array.prototype.map.call(document.querySelectorAll('li.bad'), function (l) { return l.textContent; }) };
+})();
+</script>
+</body>
+</html>

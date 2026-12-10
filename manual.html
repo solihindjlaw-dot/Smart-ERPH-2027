@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manual Pengguna · SMART eRPH</title>
+<style>
+  :root { --navy:#10304a; --teal:#0f766e; --teal-50:#e6f3f1; --bg:#eef4f3; --line:#d9e5e3; --ink:#12263a; --muted:#5d7385; --amber:#b45309; --amber-bg:#fff4d6; --red:#c0392b; --green:#0b7a52; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.65 'Plus Jakarta Sans', system-ui, 'Segoe UI', Roboto, sans-serif; color:var(--ink); background:var(--bg); }
+  a { color:var(--teal); }
+  .wrap { max-width:1080px; margin:0 auto; padding:24px 20px 80px; display:grid; grid-template-columns:230px minmax(0,1fr); gap:28px; }
+  header.top { grid-column:1/-1; background:var(--navy); color:#fff; border-radius:18px; padding:26px 28px; }
+  header.top small { font:11px/1 ui-monospace, Menlo, monospace; letter-spacing:.14em; text-transform:uppercase; color:#7fe0d6; }
+  header.top h1 { margin:8px 0 4px; font-size:28px; color:#fff; }
+  header.top p { margin:0; color:#c6d6e3; }
+  header.top .actions { margin-top:14px; display:flex; gap:10px; flex-wrap:wrap; }
+  .btn { display:inline-block; padding:8px 14px; border-radius:10px; background:#fff; color:var(--navy); font-weight:600; text-decoration:none; border:0; cursor:pointer; font:inherit; font-weight:600; }
+  nav.toc { position:sticky; top:16px; align-self:start; background:#fff; border:1px solid var(--line); border-radius:14px; padding:14px; font-size:13px; max-height:calc(100vh - 32px); overflow:auto; }
+  nav.toc b { display:block; font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); margin:6px 0; }
+  nav.toc a { display:block; padding:4px 8px; border-radius:8px; text-decoration:none; color:var(--ink); }
+  nav.toc a:hover { background:var(--teal-50); }
+  main { min-width:0; }
+  section { background:#fff; border:1px solid var(--line); border-radius:16px; padding:22px 26px; margin-bottom:18px; }
+  h2 { margin:0 0 10px; font-size:21px; color:var(--navy); }
+  h3 { margin:20px 0 6px; font-size:16px; color:var(--navy); }
+  p { margin:8px 0; }
+  ul, ol { margin:8px 0; padding-left:22px; }
+  li { margin:4px 0; }
+  .tag { display:inline-block; font-size:11px; font-weight:700; padding:2px 9px; border-radius:99px; background:var(--teal-50); color:var(--teal); vertical-align:middle; }
+  .tag.admin { background:#e7f0fb; color:#1d5fa8; }
+  .note, .warn { border-radius:12px; padding:10px 14px; margin:12px 0; font-size:14px; }
+  .note { background:var(--teal-50); border:1px solid #bfe0da; }
+  .warn { background:var(--amber-bg); border:1px solid #f2d98a; }
+  table { width:100%; border-collapse:collapse; margin:10px 0; font-size:14px; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { background:#f4f9f8; color:var(--navy); }
+  code, kbd { font-family:ui-monospace, Menlo, monospace; background:#f1f5f5; padding:1px 6px; border-radius:6px; font-size:.92em; }
+  .chip { display:inline-block; padding:1px 9px; border-radius:99px; font-size:12px; font-weight:700; }
+  .c-draf { background:#e8edf1; color:#46596b; } .c-hantar { background:var(--amber-bg); color:var(--amber); }
+  .c-sah { background:#e3f6ec; color:var(--green); } .c-baik { background:#fdecea; color:var(--red); }
+  @media (max-width:860px) { .wrap { grid-template-columns:1fr; } nav.toc { position:static; max-height:none; } }
+  @media print {
+    body { background:#fff; font-size:12px; } nav.toc, .actions { display:none !important; }
+    .wrap { display:block; padding:0; } section { border:0; padding:0 0 10px; page-break-inside:avoid; }
+    header.top { background:#fff; color:#000; border:1px solid #000; } header.top h1, header.top p { color:#000; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <small>SK Taman Anggerik · Semesta Anggerik, Tetap Unggul</small>
+    <h1>Manual Pengguna SMART eRPH</h1>
+    <p>Panduan langkah demi langkah untuk Guru, Penyelia dan Pentadbir.</p>
+    <div class="actions">
+      <a class="btn" href="index.html">← Kembali ke aplikasi</a>
+      <button class="btn" onclick="window.print()">Cetak / Simpan PDF</button>
+    </div>
+  </header>
+
+  <nav class="toc" aria-label="Kandungan">
+    <b>Bermula</b>
+    <a href="#ringkasan">1. Gambaran sistem</a>
+    <a href="#masuk">2. Log masuk</a>
+    <a href="#aliran">3. Aliran kerja mingguan</a>
+    <b>Guru</b>
+    <a href="#dashboard">4. Dashboard</a>
+    <a href="#jadual">5. Jadual Waktu</a>
+    <a href="#rph">6. Pengisian RPH</a>
+    <a href="#pbd">7. Rekod Perkembangan Murid</a>
+    <a href="#minggu">8. RPH Mengikut Minggu</a>
+    <a href="#relief">9. Tugas Relief</a>
+    <a href="#profil">10. Profil Saya</a>
+    <b>Pentadbir / Penyelia</b>
+    <a href="#pengesahan">11. Pengesahan RPH</a>
+    <a href="#laporan">12. Laporan</a>
+    <a href="#tetapan">13. Tetapan</a>
+    <b>Rujukan</b>
+    <a href="#status">14. Status &amp; peraturan minggu</a>
+    <a href="#faq">15. Soalan lazim</a>
+  </nav>
+
+  <main>
+    <section id="ringkasan">
+      <h2>1. Gambaran sistem</h2>
+      <p>SMART eRPH ialah sistem untuk menyediakan, menghantar, mengesahkan dan merekod Rancangan Pengajaran Harian (RPH) secara digital. Data disimpan dalam Google Sheets sekolah; PDF RPH disimpan dalam Google Drive mengikut folder guru dan minggu.</p>
+      <table>
+        <tr><th>Peranan</th><th>Boleh buat apa</th></tr>
+        <tr><td><span class="tag">Guru</span></td><td>Isi jadual waktu, sediakan &amp; hantar RPH, isi refleksi, rekod PBD murid, lihat RPH minggu lepas, terima tugas relief.</td></tr>
+        <tr><td><span class="tag admin">Penyelia</span></td><td>Semua yang guru boleh buat, ditambah menyemak &amp; mengesahkan/mengembalikan RPH guru di bawah seliaannya.</td></tr>
+        <tr><td><span class="tag admin">Pentadbir</span></td><td>Semua di atas, ditambah Laporan, Tetapan (minggu, guru, pengumuman, murid, pustaka DSKP) dan pengurusan relief.</td></tr>
+      </table>
+      <div class="note">Ikon <b>MOD DEMO</b> di bahagian atas bermaksud sistem dijalankan dengan data contoh dalam pelayar anda sahaja. Selepas pemasangan penuh (lihat <code>PANDUAN-PEMASANGAN.md</code>), bar ini tiada lagi.</div>
+    </section>
+
+    <section id="masuk">
+      <h2>2. Log masuk</h2>
+      <ol>
+        <li>Buka alamat sistem yang diberikan oleh pentadbir (contoh: <code>https://nama-sekolah.github.io/smart-erph/</code>).</li>
+        <li>Tekan <b>Log masuk dengan Google</b> dan pilih akaun emel sekolah/KPM anda (<code>@moe-dl.edu.my</code> atau <code>@moe.gov.my</code>). Jika Google tidak boleh digunakan, masukkan emel anda di bahagian <b>atau pautan emel</b>, tekan <b>Hantar pautan log masuk</b>, kemudian buka pautan yang diterima dalam peti masuk emel anda (pada pelayar yang sama).</li>
+        <li>Kali pertama log masuk, akaun anda didaftarkan secara automatik sebagai <b>Guru</b>. Pentadbir boleh menukar peranan kemudian.</li>
+        <li>Lengkapkan <a href="#profil">Profil Saya</a> (nama, jawatan, subjek, kelas) supaya borang RPH dapat diisi lebih cepat.</li>
+      </ol>
+      <div class="warn">Akaun emel di luar domain yang dibenarkan akan ditolak. Jika anda ditolak, hubungi pentadbir.</div>
+    </section>
+
+    <section id="aliran">
+      <h2>3. Aliran kerja mingguan</h2>
+      <ol>
+        <li><b>Pentadbir</b> membuka Minggu persekolahan baharu di <i>Tetapan</i>.</li>
+        <li><b>Guru</b> memastikan <i>Jadual Waktu</i> lengkap (sekali sahaja, kemudian kemas kini bila perlu).</li>
+        <li><b>Guru</b> menyediakan RPH: <i>Jana draf daripada Jadual</i> atau <i>Salin Minggu Lepas</i> atau <i>Tambah RPH</i> secara manual.</li>
+        <li><b>Guru</b> memilih standard daripada Pustaka DSKP, melengkapkan objektif, kriteria kejayaan (BM/BI) dan aktiviti PdPc, kemudian <b>Hantar</b>.</li>
+        <li><b>Penyelia/Pentadbir</b> menyemak, kemudian <b>Sahkan</b> atau <b>Kembalikan</b> dengan ulasan.</li>
+        <li>Selepas mengajar, <b>guru</b> mengisi <i>Refleksi</i> dan <i>Rekod Perkembangan Murid (PBD)</i>.</li>
+        <li><b>Pentadbir</b> memantau <i>Laporan</i>, mengingatkan guru yang belum menghantar, dan menutup minggu.</li>
+      </ol>
+    </section>
+
+    <section id="dashboard">
+      <h2>4. Dashboard</h2>
+      <p>Halaman pertama selepas log masuk. Memaparkan:</p>
+      <ul>
+        <li><b>Selamat datang</b> dengan nama dan jawatan anda.</li>
+        <li><b>Minggu persekolahan</b> semasa dan tarikh hari ini.</li>
+        <li><b>Status RPH Minggu Ini</b> — bilangan Draf, Dihantar, Disahkan dan Perlu Pembetulan.</li>
+        <li><b>Prestasi RPH Minggu Ini</b> — peratus penyerahan (guru: peribadi; penyelia: guru di bawah seliaan; pentadbir: seluruh sekolah).</li>
+        <li><b>Pengumuman</b> daripada pentadbir.</li>
+        <li><b>Jadual Hari Ini</b> — slot mengajar anda hari ini, dengan jalan pintas untuk mengisi RPH.</li>
+        <li>Penyelia/pentadbir juga melihat kad kuning <b>“RPH menunggu pengesahan anda”</b>.</li>
+      </ul>
+    </section>
+
+    <section id="jadual">
+      <h2>5. Jadual Waktu</h2>
+      <h3>Tambah slot sendiri</h3>
+      <ol>
+        <li>Tekan <b>Tambah Slot</b>.</li>
+        <li>Pilih hari, masa mula, masa tamat, subjek, tahun/kelas dan catatan (pilihan), kemudian <b>Simpan</b>.</li>
+      </ol>
+      <h3>Import fail</h3>
+      <ol>
+        <li>Tekan <b>Muat turun templat</b> untuk mendapatkan format CSV.</li>
+        <li>Isi lajur: <code>Hari, Masa Mula, Masa Tamat, Subjek, Kelas, Catatan</code>. Hari boleh ditulis <i>Isnin</i>/<i>Monday</i> atau nombor 1–6. Masa dalam format <code>07:30</code> atau <code>7.30 pagi</code>.</li>
+        <li>Tekan <b>Import</b>, pilih fail CSV atau Excel (.xlsx), semak pratonton, kemudian sahkan.</li>
+      </ol>
+      <h3>Eksport</h3>
+      <p>Butang <b>CSV</b>, <b>PNG</b>, <b>PDF</b> dan <b>Cetak</b> di atas jadual untuk menyimpan atau mencetak jadual anda.</p>
+      <div class="note">Jadual waktu ini digunakan oleh butang <b>Jana draf RPH daripada Jadual Waktu</b> dan memaparkan <i>Jadual Hari Ini</i> di Dashboard.</div>
+    </section>
+
+    <section id="rph">
+      <h2>6. Pengisian RPH</h2>
+      <h3>Memilih minggu</h3>
+      <p>Pilih minggu di bahagian atas. Minggu yang ditutup ditandakan <b>— Ditutup</b>. Ringkasan di bawahnya memaparkan bilangan RPH dan peratus kemajuan penyerahan anda.</p>
+      <h3>Tiga cara menambah RPH</h3>
+      <table>
+        <tr><th>Cara</th><th>Fungsi</th></tr>
+        <tr><td><b>Tambah RPH</b></td><td>Buka borang kosong.</td></tr>
+        <tr><td><b>Jana draf daripada Jadual Waktu</b></td><td>Mencipta draf bagi setiap slot jadual anda dalam minggu itu (tarikh, masa, subjek, tahun &amp; kelas terisi). Slot yang sudah ada RPH dilangkau.</td></tr>
+        <tr><td><b>Salin Minggu Lepas</b></td><td>Menyalin RPH minggu sebelumnya ke minggu terpilih sebagai draf (tarikh disesuaikan). Refleksi tidak disalin.</td></tr>
+      </table>
+      <h3>Medan borang</h3>
+      <table>
+        <tr><th>Medan</th><th>Keterangan</th></tr>
+        <tr><td>Tarikh, Masa mula/tamat</td><td>Mesti dalam julat minggu yang dipilih.</td></tr>
+        <tr><td>Subjek, Tahun, Kelas</td><td>Diisi sendiri atau daripada jadual.</td></tr>
+        <tr><td>Tulisan kandungan</td><td>Rumi, Arab atau Jawi — menentukan arah/gaya teks pada PDF.</td></tr>
+        <tr><td>Templat PDF</td><td>Bahasa Melayu, Bahasa Inggeris, Jawi atau Arab. Dicadangkan automatik mengikut subjek (dan mengikut pilihan DSKP). Templat BM &amp; BI berkongsi satu susun atur; Jawi &amp; Arab berkongsi satu susun atur kanan-ke-kiri.</td></tr>
+        <tr><td>Tajuk / Tema / Bidang</td><td>Diisi sendiri atau secara automatik apabila anda memilih standard daripada DSKP.</td></tr>
+        <tr><td><b>Pustaka Standard (DSKP)</b></td><td>Tekan <b>Pilih standard</b>, pilih <b>Mata pelajaran</b> → <b>Tahun</b> → <b>Tajuk</b> (atau guna kotak Cari), tanda satu atau lebih Standard Pembelajaran, kemudian <b>Masukkan yang dipilih</b>. Tajuk, Standard Kandungan, Standard Pembelajaran — dan Subjek, Tahun serta Templat jika masih kosong — terisi sendiri dan masih boleh disunting. Standard Kandungan yang sama tidak diulang.</td></tr>
+        <tr><td>Objektif Pembelajaran</td><td>Wajib diisi sebelum <b>Hantar</b>.</td></tr>
+        <tr><td>Kriteria Kejayaan</td><td>Dicetak pada templat BM &amp; BI sahaja (tiada dalam templat Jawi/Arab, jadi medan ini disembunyikan).</td></tr>
+        <tr><td>Aktiviti PdPc</td><td>Wajib diisi sebelum <b>Hantar</b>. Bagi templat <b>Jawi/Arab</b> ia dipecah kepada <b>Pendahuluan</b> dan <b>Pengembangan</b> (salah satu mencukupi untuk hantar).</td></tr>
+        <tr><td>Refleksi</td><td>Diisi <b>selepas</b> pengajaran. Boleh diisi pada bila-bila masa, walaupun minggu sudah ditutup.</td></tr>
+      </table>
+      <h3>Butang pada setiap RPH</h3>
+      <table>
+        <tr><th>Butang</th><th>Fungsi</th></tr>
+        <tr><td>Kemas Kini</td><td>Sunting RPH (draf atau perlu pembetulan).</td></tr>
+        <tr><td>Hantar</td><td>Hantar kepada penyelia/pentadbir untuk disahkan. Selepas hantar, RPH dikunci.</td></tr>
+        <tr><td>Tarik Balik</td><td>Tarik RPH yang telah dihantar kembali menjadi draf (hanya selagi belum disahkan).</td></tr>
+        <tr><td>Refleksi</td><td>Tulis refleksi selepas mengajar.</td></tr>
+        <tr><td>PBD</td><td>Terus ke Rekod Perkembangan Murid bagi RPH ini.</td></tr>
+        <tr><td>PDF</td><td>Jana dan muat turun PDF mengikut templat rasmi sekolah (logo Jata Negara, jadual berwarna hijau muda).</td></tr>
+        <tr><td>Simpan ke Drive</td><td>Jana PDF dan simpan ke Google Drive sekolah (<i>Guru / Minggu N</i>).</td></tr>
+        <tr><td>Padam</td><td>Padam draf (tidak boleh padam yang sudah dihantar/disahkan).</td></tr>
+      </table>
+    </section>
+
+    <section id="pbd">
+      <h2>7. Rekod Perkembangan Murid (PBD)</h2>
+      <p>Merekod tahap penguasaan (TP1–TP6) setiap murid bagi RPH yang anda ajar.</p>
+      <ol>
+        <li>Pilih minggu — atau <b>Semua</b> untuk melihat semua RPH yang masih belum lengkap dinilai.</li>
+        <li>Setiap RPH memaparkan senarai murid kelas itu (daripada Google Sheets, dimasukkan oleh pentadbir).</li>
+        <li>Untuk setiap murid pilih <b>TP1–TP6</b>, atau biarkan <b>Belum dinilai</b>.</li>
+        <li>Tekan ikon kamera/lampir untuk memuat naik <b>gambar bukti (evidens)</b>; ikon <b>×</b> membuang gambar.</li>
+        <li>Tekan <b>Simpan</b>. Gunakan penapis <i>Belum dinilai sahaja</i> untuk melengkapkan baki murid.</li>
+      </ol>
+      <div class="note">Jika kelas anda tiada murid, minta pentadbir menambah murid di <i>Tetapan → Pengurusan Murid</i>.</div>
+    </section>
+
+    <section id="minggu">
+      <h2>8. RPH Mengikut Minggu</h2>
+      <p>Himpunan RPH anda mengikut minggu (termasuk minggu yang telah ditutup), dengan ulasan penyelia/pentadbir. Gunakan untuk rujukan, menyemak RPH yang dikembalikan, atau memuat turun semula PDF.</p>
+    </section>
+
+    <section id="relief">
+      <h2>9. Tugas Relief</h2>
+      <p><b>Guru:</b> halaman <i>Tugas Relief Saya</i> menyenaraikan kelas yang anda diminta ganti, beserta tarikh, masa dan guru asal.</p>
+      <p><b>Pentadbir:</b> halaman <i>Pengurusan Guru Relief</i> — pilih tarikh, pilih guru yang tidak hadir, pilih slot yang terjejas, kemudian tetapkan guru ganti dan simpan. Guru ganti melihat tugasan di akaun mereka.</p>
+    </section>
+
+    <section id="profil">
+      <h2>10. Profil Saya</h2>
+      <ul>
+        <li><b>Gambar profil:</b> tekan gambar untuk memuat naik yang baharu.</li>
+        <li><b>Nama, No. telefon</b>.</li>
+        <li><b>Jawatan:</b> Guru Besar, GPK1, GPK HEM, GPK Kokurikulum, Guru Biasa atau Guru Agama.</li>
+        <li><b>Subjek</b> dan <b>Kelas</b> yang anda ajar — digunakan untuk cadangan automatik dalam borang.</li>
+      </ul>
+    </section>
+
+    <section id="pengesahan">
+      <h2>11. Pengesahan RPH <span class="tag admin">Penyelia / Pentadbir</span></h2>
+      <ol>
+        <li>Buka <b>Pengesahan Pentadbir</b> (atau tekan kad kuning di Dashboard).</li>
+        <li>Penyelia melihat RPH guru di bawah seliaannya; pentadbir melihat semua.</li>
+        <li>Buka RPH untuk menyemak, kemudian pilih:
+          <ul>
+            <li><b>Sahkan</b> — status menjadi <span class="chip c-sah">Disahkan</span>; ulasan pilihan.</li>
+            <li><b>Kembalikan</b> — status menjadi <span class="chip c-baik">Perlu Pembetulan</span>; <b>ulasan wajib</b> supaya guru tahu apa yang perlu dibaiki.</li>
+          </ul>
+        </li>
+        <li>Untuk banyak RPH sekali gus, tanda kotak pada RPH berkenaan dan tekan butang <b>Sahkan beramai-ramai</b> (disahkan tanpa ulasan).</li>
+      </ol>
+    </section>
+
+    <section id="laporan">
+      <h2>12. Laporan <span class="tag admin">Pentadbir</span></h2>
+      <ul>
+        <li>Tapis ikut guru, minggu, subjek, status dan julat tarikh.</li>
+        <li><b>Ringkasan Sekolah</b>: guru terlibat, RPH dihantar, menunggu pengesahan, disahkan, perlu pembetulan — dengan carta.</li>
+        <li><b>Guru belum menghantar RPH</b>: senarai guru yang perlu diingatkan, dengan butang <b>Salin peringatan</b> untuk ditampal ke WhatsApp/emel.</li>
+        <li>Eksport <b>CSV</b> atau <b>PDF</b>.</li>
+      </ul>
+    </section>
+
+    <section id="tetapan">
+      <h2>13. Tetapan <span class="tag admin">Pentadbir</span></h2>
+      <h3>Minggu Persekolahan</h3>
+      <ul>
+        <li><b>Tambah:</b> isi nombor minggu, tarikh mula dan tamat (cadangan minggu seterusnya sudah terisi), tekan <b>Tambah</b>.</li>
+        <li><b>Sunting:</b> tekan nama minggu; <b>Padam:</b> ikon tong sampah.</li>
+        <li><b>Buka/Tutup:</b> tekan label <span class="chip c-sah">Buka</span> / <span class="chip c-baik">Tutup</span>. Lihat <a href="#status">peraturan minggu ditutup</a>.</li>
+      </ul>
+      <h3>Guru &amp; Penyelia</h3>
+      <ul>
+        <li>Tukar <b>peranan</b> (Guru / Penyelia / Admin) dan tetapkan <b>penyelia</b> bagi setiap guru melalui senarai juntai bawah.</li>
+        <li><b>Pra-daftar</b> guru dengan emel (dan nama); mereka boleh log masuk terus. Guru lain didaftar automatik pada log masuk pertama.</li>
+      </ul>
+      <h3>Pengumuman</h3>
+      <p>Isi tajuk, kandungan, pilih sasaran (Semua / Guru / Pentadbir), tekan <b>Siarkan</b>. Muncul di Dashboard. Padam dengan ikon tong sampah.</p>
+      <h3>Pengurusan Murid</h3>
+      <ul>
+        <li><b>Seorang:</b> nama + kelas, tekan <b>Tambah</b>.</li>
+        <li><b>Pukal:</b> tampal daripada Excel/Google Sheet dengan format <code>ID, Nama, Kelas</code> satu murid setiap baris, atau muat naik fail CSV. ID yang sudah wujud dikemas kini.</li>
+        <li>Tapis ikut kelas, cari nama/ID, padam seorang atau <b>Padam kelas</b>.</li>
+      </ul>
+      <h3>Pustaka Standard (DSKP)</h3>
+      <p>Pustaka diisi daripada <b>Sheet DSKP</b> sekolah (lajur: UID, SUBJEK, TAHUN, SK, SP, TEMA/BIDANG/TERAS, TEMA, TAJUK/KEMAHIRAN/NILAI TERAS, TAJUK).</p>
+      <ul>
+        <li><b>Import penuh:</b> dalam kad <i>Integrasi Google Drive &amp; Sheets</i>, tampal pautan/ID Sheet DSKP, tekan <b>Semak subjek dalam Sheet</b>, tanda subjek yang diajar di sekolah (subjek BM/BI/Jawi/Arab sekolah kebangsaan ditanda awal), kemudian <b>Import yang dipilih</b>. Hanya subjek terpilih diimport supaya aplikasi kekal laju; mengimport semula subjek yang sama menggantikan data lamanya.</li>
+        <li><b>Tampal pukal / CSV:</b> baris dengan susunan lajur yang sama seperti Sheet DSKP (maksimum 2000 baris sekali).</li>
+        <li><b>Seorang-seorang:</b> borang Tambah Standard.</li>
+      </ul>
+      <p>Tab <b>TRANSLATE</b> dalam Sheet DSKP (subjek → BM / BI / JAWI / BA) menentukan templat PDF: BM→BM, BI→BI, JAWI→Jawi, BA→Arab. Subjek bahasa Cina/Tamil (BC/BT) belum mempunyai templat khas dan menggunakan templat BM.</p>
+      <h3>Integrasi Google Drive / Sheets</h3>
+      <p>Memaparkan status sambungan dan folder Drive tempat PDF RPH disimpan.</p>
+      <h3>Maklumat Sekolah</h3>
+      <p>Nama sekolah, moto dan tetapan umum yang dipaparkan pada sistem dan PDF.</p>
+    </section>
+
+    <section id="status">
+      <h2>14. Status RPH &amp; peraturan minggu</h2>
+      <table>
+        <tr><th>Status</th><th>Maksud</th><th>Tindakan guru</th></tr>
+        <tr><td><span class="chip c-draf">Draf</span></td><td>Belum dihantar.</td><td>Sunting dan hantar.</td></tr>
+        <tr><td><span class="chip c-hantar">Dihantar</span></td><td>Menunggu pengesahan.</td><td>Boleh tarik balik; isi refleksi.</td></tr>
+        <tr><td><span class="chip c-sah">Disahkan</span></td><td>Diluluskan penyelia/pentadbir.</td><td>Isi refleksi &amp; PBD.</td></tr>
+        <tr><td><span class="chip c-baik">Perlu Pembetulan</span></td><td>Dikembalikan dengan ulasan.</td><td>Baiki dan hantar semula.</td></tr>
+      </table>
+      <h3>Apabila minggu ditutup</h3>
+      <ul>
+        <li>Guru yang <b>sudah siap</b> (sekurang-kurangnya satu RPH dan semuanya Dihantar/Disahkan) — minggu menjadi <b>lihat sahaja</b> (tidak boleh tambah, tarik balik, salin atau jana RPH).</li>
+        <li>Guru yang <b>belum siap</b> — ditandakan <b style="color:var(--red)">merah (tertunggak)</b> dan <b>masih boleh</b> melengkapkan RPH minggu itu.</li>
+        <li><b>Refleksi</b> boleh diisi oleh pemilik RPH pada bila-bila masa.</li>
+        <li>Guru baharu tidak dikira tertunggak bagi minggu sebelum tarikh akaun mereka didaftarkan.</li>
+      </ul>
+    </section>
+
+    <section id="faq">
+      <h2>15. Soalan lazim</h2>
+      <h3>Saya tidak boleh log masuk.</h3>
+      <p>Pastikan anda menggunakan emel sekolah/KPM. Jika masih gagal, minta pentadbir pra-daftar emel anda di Tetapan → Guru &amp; Penyelia.</p>
+      <h3>Pustaka Standard kosong.</h3>
+      <p>Pentadbir belum mengimport DSKP. Minta pentadbir menambah di Tetapan → Pustaka Standard, atau taip Standard Kandungan/Pembelajaran secara manual.</p>
+      <h3>Butang Hantar tidak berfungsi.</h3>
+      <p>Pastikan Standard, Objektif dan Aktiviti PdPc telah diisi, dan minggu tersebut belum ditutup (atau anda masih tertunggak).</p>
+      <h3>Senarai murid kosong dalam PBD.</h3>
+      <p>Nama kelas pada RPH mesti sepadan dengan nama kelas dalam senarai murid (contoh: <code>1 Alamanda</code>). Minta pentadbir semak.</p>
+      <h3>PDF tidak dapat dijana.</h3>
+      <p>Pastikan peranti disambungkan ke internet (perpustakaan PDF dimuat dari rangkaian). Cuba muat semula halaman.</p>
+      <h3>Saya tersalah hantar RPH.</h3>
+      <p>Tekan <b>Tarik Balik</b> selagi RPH belum disahkan. Jika sudah disahkan, minta penyelia <b>Kembalikan</b>.</p>
+      <h3>Bagaimana mendapat bantuan?</h3>
+      <p>Hubungi pentadbir sistem sekolah anda dengan tangkapan skrin dan mesej ralat (jika ada).</p>
+    </section>
+  </main>
+</div>
+</body>
+</html>

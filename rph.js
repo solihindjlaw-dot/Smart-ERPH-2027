@@ -1,0 +1,260 @@
+/* Halaman: Pengisian RPH */
+(function () {
+  'use strict';
+  var esc = UI.esc;
+
+  function nk(s) { return String(s || '').toLowerCase().replace(/\s+/g, ' ').trim(); }
+
+  /** Blok butiran RPH (dipakai juga oleh halaman lain) */
+  function detailHtml(r) {
+    function item(l, t) { return '<div><dt>' + l + '</dt><dd>' + (esc(t) || '—') + '</dd></div>'; }
+    var jawi = r.templat === 'JAWI' || r.templat === 'ARAB';
+    return '<dl class="rph-detail" style="margin-bottom:0">' + item('Tajuk / Tema / Bidang', r.tajuk) + item('Standard Kandungan', r.standard_kandungan) + item('Standard Pembelajaran', r.standard_pembelajaran) +
+      item('Objektif Pembelajaran', r.objektif) + (jawi ? '' : item('Kriteria Kejayaan', r.kriteria)) +
+      item(jawi ? 'Aktiviti PdPc — Pendahuluan' : 'Aktiviti PdPc', r.aktiviti) + (jawi ? item('Aktiviti PdPc — Pengembangan', r.aktiviti_pengembangan) : '') + item('Refleksi', r.refleksi) + '</dl>';
+  }
+  ERPH.rphDetailHtml = detailHtml;
+
+  /** Muat turun PDF RPH (dirender daripada templat BM/BI/Jawi/Arab) */
+  ERPH.rphPdf = async function (r, opt) {
+    opt = opt || {};
+    var html = Templates.rphHtml(r, { sekolah: ERPH.S.tetapan.nama_sekolah, moto: ERPH.S.tetapan.moto });
+    var pdf = await Templates.htmlToPdf(html, 'p'), name = Templates.safeName('RPH ' + r.tarikh + ' ' + r.subjek + ' ' + r.kelas) + '.pdf';
+    if (opt.drive) {
+      if (ERPH.isDemo) return { demo: true };
+      return ERPH.api('rph.simpanDrive', { id: r.id, pdf_base64: Templates.pdfBase64(pdf) }, { quiet: !!opt.quiet });
+    }
+    pdf.save(name);
+    return { nama: name };
+  };
+
+  ERPH.pages.rph = {
+    detailHtml: detailHtml,
+    render: async function (v, ctx) {
+      var S = ERPH.S, me = S.user;
+      var mid = (ctx.params && ctx.params.get('m')) || S.mingguSemasa || (S.minggu.length ? S.minggu[S.minggu.length - 1].id : '');
+      var pre = null;
+      try { pre = JSON.parse(sessionStorage.getItem('erph_prefill') || 'null'); sessionStorage.removeItem('erph_prefill'); } catch (e) { pre = null; }
+      if (pre && pre.minggu_id) mid = pre.minggu_id;
+      var res = { rph: [], kunci: '', tertunggak: false }, open = {};
+
+      if (!S.minggu.length) {
+        v.innerHTML = '<div class="page-head"><div><div class="eyebrow">Modul RPH</div><h1>Pengisian RPH</h1></div></div><div class="alert warn">' + UI.icon('alert') + '<div class="grow"><b>Minggu persekolahan belum ditetapkan</b>Minta pentadbir menambah minggu persekolahan dalam Tetapan.</div></div>';
+        return;
+      }
+
+      async function load() { res = await ERPH.api('rph.senarai', { minggu_id: mid }); draw(); }
+
+      function btns(r) {
+        var edit = r.status === 'Draf' || r.status === 'Perlu Pembetulan', b = '';
+        if (edit) b += '<button class="btn sm" data-a="edit" type="button">' + UI.icon('edit') + 'Kemas Kini</button><button class="btn sm teal" data-a="hantar" type="button">' + UI.icon('send') + 'Hantar</button>';
+        else b += '<button class="btn sm" data-a="lihat" type="button">' + UI.icon('eye') + (open[r.id] ? 'Tutup' : 'Lihat') + '</button>';
+        if (r.status === 'Dihantar') b += '<button class="btn sm" data-a="tarik" type="button">' + UI.icon('undo') + 'Tarik Balik</button>';
+        b += '<button class="btn sm" data-a="refleksi" type="button">' + UI.icon('message') + 'Refleksi</button>';
+        b += '<button class="btn sm" data-a="pbd" type="button">' + UI.icon('clipboard') + 'PBD</button><button class="btn sm" data-a="pdf" type="button">' + UI.icon('pdf') + 'PDF</button>' +
+          '<button class="btn sm" data-a="drive" type="button">' + UI.icon('cloud') + 'Simpan ke Drive</button>';
+        if (edit) b += '<button class="btn sm danger icon" data-a="padam" type="button" title="Padam" aria-label="Padam">' + UI.icon('trash') + '</button>';
+        return b;
+      }
+
+      function draw() {
+        var m = ERPH.mingguById(mid), list = res.rph, locked = !!res.kunci;
+        var st = { j: list.length, sah: 0, tunggu: 0, betul: 0, draf: 0 };
+        list.forEach(function (r) { if (r.status === 'Disahkan') st.sah++; else if (r.status === 'Dihantar') st.tunggu++; else if (r.status === 'Perlu Pembetulan') st.betul++; else st.draf++; });
+        var pct = st.j ? Math.round((st.sah + st.tunggu) / st.j * 100) : 0;
+        v.innerHTML =
+          '<div class="page-head"><div><div class="eyebrow">Modul RPH</div><h1>Pengisian RPH</h1><p>Pilih minggu persekolahan, kemudian tambah penyerahan RPH untuk setiap waktu mengajar.</p></div>' +
+          '<div class="actions"><select id="sel-minggu" style="width:auto;max-width:330px">' + ERPH.weekOptions(mid) + '</select>' +
+          '<button class="btn" data-top="salin" type="button"' + (locked ? ' disabled' : '') + '>' + UI.icon('copy') + 'Salin Minggu Lepas</button>' +
+          '<button class="btn" data-top="jana" type="button"' + (locked ? ' disabled' : '') + ' title="Jana draf RPH daripada Jadual Waktu">' + UI.icon('wand') + 'Jana dari Jadual</button>' +
+          '<button class="btn primary" data-top="tambah" type="button"' + (locked ? ' disabled' : '') + '>' + UI.icon('plus') + 'Tambah RPH</button></div></div>' +
+          (locked ? '<div class="alert warn" style="margin-bottom:14px">' + UI.icon('lock') + '<div class="grow"><b>Minggu dikunci</b>' + esc(res.kunci) + '</div></div>' : '') +
+          (res.tertunggak ? '<div class="alert err" style="margin-bottom:14px">' + UI.icon('alert') + '<div class="grow"><b>Minggu ini telah ditutup — RPH anda belum lengkap</b>Anda masih dibenarkan mengisi dan menghantar RPH untuk minggu ini. Sila lengkapkan segera.</div></div>' : '') +
+          '<div class="card" style="margin-bottom:14px"><div class="weekhead"><div><div class="eyebrow">Minggu ' + esc(m ? m.no : '') + ' · ' + (m && m.status === 'Tutup' ? 'Tutup' : 'Buka') + '</div>' +
+          '<h2 style="font-size:19px;margin:3px 0">' + esc(m ? UI.fmtRange(m.mula, m.tamat).replace(/ – /, ' – ') : '') + '</h2>' +
+          '<div class="small muted">' + st.j + ' RPH · ' + st.tunggu + ' menunggu · ' + st.sah + ' disahkan · ' + st.betul + ' perlu pembetulan · ' + st.draf + ' draf</div></div>' +
+          '<div class="prog"><div class="row" style="justify-content:space-between;margin-bottom:5px"><span>Kemajuan penyerahan</span><b>' + pct + '%</b></div><div class="progress"><i style="width:' + pct + '%"></i></div></div></div></div>' +
+          (list.length ? list.map(function (r) {
+            return '<div class="rph-item" data-id="' + esc(r.id) + '"><div class="top-line"><h3>' + esc(r.subjek) + '</h3><span class="muted small">' + esc(r.kelas) + '</span>' + UI.statusChip(r.status) +
+              (r.pdf_url ? '<a class="chip teal" href="' + esc(r.pdf_url) + '" target="_blank" rel="noopener">' + UI.icon('cloud') + 'Di Drive</a>' : '') + '</div>' +
+              '<div class="meta mono">' + esc(UI.fmtDate(r.tarikh)) + ', ' + esc(UI.fmtDayName(r.tarikh).toLowerCase()) + ' · ' + esc(r.masa_mula) + '–' + esc(r.masa_tamat) + (UI.durasi(r.masa_mula, r.masa_tamat) ? ' · ' + UI.durasi(r.masa_mula, r.masa_tamat) : '') + '</div>' +
+              (r.ulasan ? '<div class="ulasan' + (r.status === 'Disahkan' ? ' ok' : '') + '" style="margin-top:10px"><b>Ulasan ' + esc(r.disemak_oleh || 'pentadbir') + ':</b> ' + esc(r.ulasan) + '</div>' : '') +
+              '<div class="btns">' + btns(r) + '</div>' + (open[r.id] ? '<div style="margin-top:12px;border-top:1px dashed var(--line-2);padding-top:6px">' + detailHtml(r) + '</div>' : '') + '</div>';
+          }).join('') : '<div class="card"><div class="empty">' + UI.icon('edit') + 'Belum ada RPH untuk minggu ini.<br>Tekan <b>Tambah RPH</b>, atau <b>Jana dari Jadual</b> / <b>Salin Minggu Lepas</b> untuk mula dengan cepat.</div></div>');
+      }
+
+      // ---------------------------------------------------------- editor RPH
+      function openEditor(r, def) {
+        var m = ERPH.mingguById(mid);
+        var d = r || Object.assign({ tarikh: (S.hariIni >= m.mula && S.hariIni <= m.tamat) ? S.hariIni : m.mula, masa_mula: '07:30', masa_tamat: '08:30', subjek: '', tahun: '', kelas: '', tulisan: 'Rumi', templat: 'BM',
+          tajuk: '', standard_kandungan: '', standard_pembelajaran: '', objektif: '', kriteria: '', aktiviti: '', aktiviti_pengembangan: '', refleksi: '' }, def || {});
+        if (def && def.subjek) d.templat = ERPH_CORE.util.teka_templat(def.subjek);
+        var templatManual = !!r;
+        var pustakaRingkas = null;
+
+        function ta(name, label, rows, hint) {
+          return '<div class="field full" data-w="' + name + '"><label>' + label + '</label><textarea name="' + name + '" rows="' + rows + '" class="' + (d.tulisan !== 'Rumi' ? 'rtl' : '') + '">' + esc(d[name]) + '</textarea>' + (hint ? '<div class="hint">' + hint + '</div>' : '') + '</div>';
+        }
+        var tahunOpt = ['1', '2', '3', '4', '5', '6', 'Prasekolah'];
+        var body = '<datalist id="dl-sub">' + S.subjek.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist><datalist id="dl-kel">' + S.kelas.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>' +
+          '<form id="f-rph" autocomplete="off"><div class="fgrid c3">' +
+          '<div class="field"><label>Tarikh</label><input type="date" name="tarikh" value="' + esc(d.tarikh) + '" min="' + esc(m.mula) + '" max="' + esc(m.tamat) + '" required></div>' +
+          '<div class="field"><label>Masa mula</label><input type="time" name="masa_mula" value="' + esc(d.masa_mula) + '" required></div>' +
+          '<div class="field"><label>Masa tamat</label><input type="time" name="masa_tamat" value="' + esc(d.masa_tamat) + '" required></div>' +
+          '<div class="field"><label>Subjek</label><input name="subjek" list="dl-sub" value="' + esc(d.subjek) + '" required></div>' +
+          '<div class="field"><label>Tahun</label><select name="tahun">' + UI.options(tahunOpt, d.tahun, '— pilih —') + '</select></div>' +
+          '<div class="field"><label>Kelas</label><input name="kelas" list="dl-kel" value="' + esc(d.kelas) + '" placeholder="cth: 1 Alamanda" required></div>' +
+          '<div class="field" style="grid-column:span 2"><label>Tulisan kandungan</label><div class="seg" id="seg-tulisan">' + ['Rumi', 'Arab', 'Jawi'].map(function (t) { return '<button type="button" data-t="' + t + '" class="' + (d.tulisan === t ? 'on' : '') + '">' + t + '</button>'; }).join('') + '</div><input type="hidden" name="tulisan" value="' + esc(d.tulisan) + '"></div>' +
+          '<div class="field"><label>Templat PDF</label><select name="templat">' + UI.options([{ v: 'BM', l: 'Bahasa Melayu' }, { v: 'BI', l: 'Bahasa Inggeris' }, { v: 'JAWI', l: 'Jawi' }, { v: 'ARAB', l: 'Arab' }], d.templat) + '</select></div></div>' +
+          '<div class="stdpick"><div class="row between"><div><b style="color:var(--navy);font-size:13px">Pustaka Standard (DSKP)</b><div class="hint" style="margin:0">Pilih standard daripada DSKP — teks akan dimasukkan ke medan di bawah.</div></div><button class="btn sm" type="button" id="btn-pus">' + UI.icon('book') + 'Pilih standard</button></div><div id="pus-box" hidden></div></div>' +
+          '<div class="fgrid">' + ta('tajuk', 'Tajuk / Tema / Bidang', 2) + ta('standard_kandungan', 'Standard Kandungan', 3) + ta('standard_pembelajaran', 'Standard Pembelajaran', 4) +
+          ta('objektif', 'Objektif Pembelajaran', 3, 'cth: Pada akhir pembelajaran, murid dapat…') + ta('kriteria', 'Kriteria Kejayaan', 3, 'Dicetak pada templat BM &amp; BI sahaja.') +
+          ta('aktiviti', 'Aktiviti PdPc', 7, 'Langkah-langkah aktiviti pengajaran dan pembelajaran.') +
+          ta('aktiviti_pengembangan', 'Aktiviti PdPc — Pengembangan', 6) +
+          ta('refleksi', 'Refleksi', 3, 'Boleh diisi selepas pengajaran selesai.') + '</div></form>';
+
+        var modal = UI.modal({
+          title: r ? 'Kemas kini RPH' : 'Tambah RPH', wide: true, sticky: true, body: body,
+          footer: '<button class="btn" data-close type="button">Batal</button><button class="btn" data-save="draf" type="button">Simpan Draf</button><button class="btn teal" data-save="hantar" type="button">' + UI.icon('send') + 'Simpan &amp; Hantar</button>'
+        });
+        var f = modal.el.querySelector('#f-rph');
+        function setTulisan(t) {
+          f.tulisan.value = t;
+          UI.$$('#seg-tulisan button', modal.el).forEach(function (b) { b.classList.toggle('on', b.dataset.t === t); });
+          ['tajuk', 'standard_kandungan', 'standard_pembelajaran', 'objektif', 'kriteria', 'aktiviti', 'aktiviti_pengembangan', 'refleksi'].forEach(function (n) { f[n].classList.toggle('rtl', t !== 'Rumi'); });
+          if (!templatManual) { if (t === 'Arab') f.templat.value = 'ARAB'; else if (t === 'Jawi') f.templat.value = 'JAWI'; }
+          applyTemplat();
+        }
+        // Templat JAWI/ARAB: tiada "Kriteria Kejayaan"; aktiviti dipecah kepada Pendahuluan + Pengembangan
+        function applyTemplat() {
+          var jawi = f.templat.value === 'JAWI' || f.templat.value === 'ARAB';
+          function w(n) { return modal.el.querySelector('[data-w="' + n + '"]'); }
+          w('kriteria').hidden = jawi; w('aktiviti_pengembangan').hidden = !jawi;
+          w('aktiviti').querySelector('label').textContent = jawi ? 'Aktiviti PdPc — Pendahuluan' : 'Aktiviti PdPc';
+        }
+        UI.on(modal.el, 'click', '#seg-tulisan button', function (e, b) { setTulisan(b.dataset.t); });
+        f.templat.addEventListener('change', function () { templatManual = true; applyTemplat(); });
+        f.subjek.addEventListener('change', function () { if (!templatManual) { f.templat.value = ERPH_CORE.util.teka_templat(f.subjek.value); applyTemplat(); } });
+        applyTemplat();
+        f.kelas.addEventListener('change', function () { var t = ERPH_CORE.util.tahunDariKelas(f.kelas.value); if (t && !f.tahun.value) f.tahun.value = t; });
+
+        // ---- pustaka standard (DSKP): mata pelajaran -> tahun -> tajuk -> standard
+        var box = modal.el.querySelector('#pus-box'), pusRows = [];
+        modal.el.querySelector('#btn-pus').addEventListener('click', async function () {
+          box.hidden = !box.hidden; if (box.hidden) return;
+          if (!pustakaRingkas) { try { pustakaRingkas = await ERPH.api('pustaka.ringkas', {}); } catch (x) { pustakaRingkas = []; } }
+          var info = {}, subs = [];
+          pustakaRingkas.forEach(function (x) { if (!info[x.subjek]) { info[x.subjek] = x; subs.push(x.subjek); } });
+          if (!subs.length) { box.innerHTML = '<div class="alert warn" style="margin-top:10px">' + UI.icon('alert') + '<div class="grow">Pustaka DSKP masih kosong. Pentadbir boleh mengimport dalam <b>Tetapan → Pustaka Standard</b>.</div></div>'; return; }
+          var sv = nk(f.subjek.value);
+          var cur = subs.filter(function (s) { return nk(s) === sv; })[0] || (sv && subs.filter(function (s) { return nk(s).indexOf(sv) === 0 || sv.indexOf(nk(s)) === 0; })[0]) || subs[0];
+          var thnList = ['1', '2', '3', '4', '5', '6', 'Prasekolah'];
+          box.innerHTML = '<div class="fgrid c3" style="margin-top:10px"><div class="field" style="margin:0"><label>Mata pelajaran</label><select id="pus-sub">' + UI.options(subs, cur) + '</select></div>' +
+            '<div class="field" style="margin:0"><label>Tahun</label><select id="pus-thn">' + UI.options(thnList, f.tahun.value || '', '— semua tahun —') + '</select></div>' +
+            '<div class="field" style="margin:0"><label>Tajuk</label><select id="pus-tjk"><option value="">— semua tajuk —</option></select></div></div>' +
+            '<div class="field" style="margin:8px 0 0"><label>Cari</label><input id="pus-q" placeholder="kata kunci dalam tajuk / standard"></div><div id="pus-list" class="stdlist"></div>' +
+            '<div class="row between" style="margin-top:8px"><span class="hint" id="pus-n"></span><button class="btn sm teal" type="button" id="pus-add">Masukkan yang dipilih</button></div>';
+          var $s = function (id) { return box.querySelector(id); };
+          function cari() {
+            ERPH.api('pustaka.cari', { subjek: $s('#pus-sub').value, tahun: $s('#pus-thn').value, tajuk: $s('#pus-tjk').value, q: $s('#pus-q').value }, { quiet: true }).then(function (rows) {
+              pusRows = rows; var lastSk = '';
+              $s('#pus-n').textContent = rows.length + ' standard dijumpai' + (rows.length >= 400 ? ' (dihadkan — pilih tajuk atau guna carian)' : '');
+              $s('#pus-list').innerHTML = rows.length ? rows.map(function (x, i) {
+                var h = ''; if (x.standard_kandungan !== lastSk) { lastSk = x.standard_kandungan; h = '<div class="sk">' + esc(x.standard_kandungan) + '</div>'; }
+                return h + '<label><input type="checkbox" data-i="' + i + '"><span>' + esc(x.standard_pembelajaran) + '</span></label>';
+              }).join('') : '<div class="empty" style="padding:14px">Tiada padanan.</div>';
+            });
+          }
+          function muatTajuk() {
+            ERPH.api('pustaka.tajuk', { subjek: $s('#pus-sub').value, tahun: $s('#pus-thn').value }, { quiet: true }).then(function (tj) {
+              $s('#pus-tjk').innerHTML = '<option value="">— semua tajuk (' + tj.length + ') —</option>' + tj.map(function (x) { return '<option value="' + esc(x.tajuk) + '">' + esc(x.tajuk) + '</option>'; }).join('');
+              cari();
+            });
+          }
+          $s('#pus-sub').onchange = muatTajuk; $s('#pus-thn').onchange = muatTajuk; $s('#pus-tjk').onchange = cari; $s('#pus-q').oninput = UI.debounce(cari, 300);
+          $s('#pus-add').onclick = function () {
+            var sel = UI.$$('input[data-i]:checked', box).map(function (c) { return pusRows[+c.dataset.i]; });
+            if (!sel.length) { UI.toast('Tandakan sekurang-kurangnya satu standard.'); return; }
+            function add(el, line) { line = (line || '').trim(); if (!line) return; var c = el.value.trim(); if (c.indexOf(line) >= 0) return; el.value = c ? c + '\n' + line : line; }
+            sel.forEach(function (x) { add(f.standard_kandungan, x.standard_kandungan); add(f.standard_pembelajaran, x.standard_pembelajaran); });
+            // Tajuk, subjek, tahun & templat diisi daripada pilihan DSKP (hanya jika masih kosong / belum ditetapkan manual)
+            var tj = $s('#pus-tjk').value || sel[0].tajuk || ''; if (tj && tj !== '(tanpa tajuk)' && !f.tajuk.value.trim()) f.tajuk.value = tj;
+            var pi = info[$s('#pus-sub').value] || {};
+            if (!f.subjek.value.trim()) f.subjek.value = $s('#pus-sub').value;
+            if (!f.tahun.value && $s('#pus-thn').value) f.tahun.value = $s('#pus-thn').value;
+            if (!templatManual && pi.templat) { f.templat.value = pi.templat; setTulisan(pi.templat === 'ARAB' ? 'Arab' : pi.templat === 'JAWI' ? 'Jawi' : 'Rumi'); }
+            UI.toast(sel.length + ' standard dimasukkan.', 'ok');
+          };
+          muatTajuk();
+        });
+        var current = r;
+        UI.on(modal.el, 'click', '[data-save]', function (e, b) {
+          if (!f.reportValidity()) return;
+          var o = Object.fromEntries(new FormData(f)), hantar = b.dataset.save === 'hantar';
+          if (current) o.id = current.id; else o.minggu_id = mid;
+          UI.run(b, async function () {
+            var saved = await ERPH.api('rph.simpan', o); current = saved;
+            if (hantar) { saved = await ERPH.api('rph.hantar', { id: saved.id }); autoDrive(saved); }
+            modal.close(); UI.toast(hantar ? 'RPH dihantar untuk pengesahan.' : 'RPH disimpan sebagai draf.', 'ok'); await load(); await refreshBadge();
+          }).catch(function () { if (current && !r) load(); });
+        });
+      }
+
+      function autoDrive(rec) {
+        if (ERPH.isDemo || S.tetapan.auto_drive === 'tidak') return;
+        ERPH.rphPdf(rec, { drive: true, quiet: true }).then(function () { load(); }).catch(function () { UI.toast('RPH dihantar, tetapi PDF belum dapat disimpan ke Drive. Cuba "Simpan ke Drive" kemudian.'); });
+      }
+      async function refreshBadge() { await ERPH.refreshBoot(); }
+
+      function openRefleksi(r) {
+        var rtl = r.tulisan !== 'Rumi';
+        var m = UI.modal({
+          title: 'Refleksi pengajaran', body: '<p class="small muted" style="margin-bottom:10px">' + esc(r.subjek) + ' · ' + esc(r.kelas) + ' · ' + esc(UI.fmtDateLong(r.tarikh)) + '</p><div class="field"><label>Refleksi</label><textarea id="t-ref" rows="7" class="' + (rtl ? 'rtl' : '') + '" autofocus>' + esc(r.refleksi) + '</textarea><div class="hint">Isi selepas pengajaran selesai. Refleksi boleh dikemas kini walaupun RPH sudah dihantar.</div></div>',
+          footer: '<button class="btn" data-close type="button">Batal</button><button class="btn primary" data-ok type="button">Simpan Refleksi</button>'
+        });
+        UI.on(m.el, 'click', '[data-ok]', function (e, b) {
+          UI.run(b, async function () { await ERPH.api('rph.refleksi', { id: r.id, refleksi: m.el.querySelector('#t-ref').value }); m.close(); UI.toast('Refleksi disimpan.', 'ok'); await load(); }).catch(function () { });
+        });
+      }
+
+      // ---------------------------------------------------------- acara
+      v.addEventListener('change', function (e) { if (e.target.id === 'sel-minggu') { mid = e.target.value; open = {}; history.replaceState(null, '', '#/rph?m=' + encodeURIComponent(mid)); load(); } });
+      UI.on(v, 'click', '[data-top]', async function (e, b) {
+        var k = b.dataset.top;
+        if (k === 'tambah') return openEditor(null);
+        if (k === 'salin') {
+          if (!(await UI.confirm({ title: 'Salin minggu lepas', message: 'Salin semua RPH minggu sebelumnya ke ' + UI.minggu(ERPH.mingguById(mid)) + '? RPH akan menjadi draf baharu (refleksi dikosongkan).', ok: 'Salin' }))) return;
+          UI.run(b, async function () { var r = await ERPH.api('rph.salin', { ke: mid }); UI.toast(r.disalin + ' RPH disalin daripada Minggu ' + r.dari + (r.dilangkau ? ' (' + r.dilangkau + ' dilangkau)' : '') + '.', 'ok'); await load(); await refreshBadge(); }).catch(function () { });
+        }
+        if (k === 'jana') {
+          if (!(await UI.confirm({ title: 'Jana dari Jadual Waktu', message: 'Cipta draf RPH kosong bagi setiap slot dalam Jadual Waktu anda untuk minggu ini?', ok: 'Jana' }))) return;
+          UI.run(b, async function () { var r = await ERPH.api('rph.jana', { minggu_id: mid }); UI.toast(r.dijana + ' draf RPH dijana' + (r.dilangkau ? ' (' + r.dilangkau + ' sudah wujud)' : '') + '.', 'ok'); await load(); }).catch(function () { });
+        }
+      });
+      UI.on(v, 'click', '[data-a]', async function (e, b) {
+        var id = b.closest('[data-id]').dataset.id, r = res.rph.filter(function (x) { return x.id === id; })[0], a = b.dataset.a;
+        if (a === 'edit') return openEditor(r);
+        if (a === 'lihat') { open[id] = !open[id]; return draw(); }
+        if (a === 'refleksi') return openRefleksi(r);
+        if (a === 'pbd') return ERPH.go('#/pbd/' + id);
+        if (a === 'hantar') {
+          if (!(await UI.confirm({ title: 'Hantar RPH', message: 'Hantar RPH "' + r.subjek + ' — ' + r.kelas + '" untuk pengesahan pentadbir? Selepas dihantar, RPH tidak boleh dikemas kini kecuali ditarik balik.', ok: 'Hantar' }))) return;
+          return UI.run(b, async function () { var s = await ERPH.api('rph.hantar', { id: id }); UI.toast('RPH dihantar.', 'ok'); autoDrive(s); await load(); await refreshBadge(); }).catch(function () { });
+        }
+        if (a === 'tarik') return UI.run(b, async function () { await ERPH.api('rph.tarik', { id: id }); UI.toast('RPH ditarik balik ke draf.', 'ok'); await load(); await refreshBadge(); }).catch(function () { });
+        if (a === 'padam') {
+          if (!(await UI.confirm({ title: 'Padam RPH', message: 'Padam RPH "' + r.subjek + ' — ' + r.kelas + '" pada ' + UI.fmtDate(r.tarikh) + '? Rekod PBD yang berkaitan juga akan dipadam.', ok: 'Padam', danger: true }))) return;
+          return UI.run(b, async function () { await ERPH.api('rph.padam', { id: id }); UI.toast('RPH dipadam.', 'ok'); await load(); await refreshBadge(); }).catch(function () { });
+        }
+        if (a === 'pdf') return UI.run(b, async function () { var x = await ERPH.rphPdf(r); UI.toast('PDF dimuat turun: ' + x.nama, 'ok'); }).catch(function () { });
+        if (a === 'drive') {
+          if (ERPH.isDemo) { UI.toast('Mod demo: simpanan ke Google Drive aktif dalam mod live. Gunakan butang PDF untuk muat turun.'); return; }
+          return UI.run(b, async function () { var x = await ERPH.rphPdf(r, { drive: true }); UI.toast('PDF disimpan ke Google Drive.', 'ok'); await load(); return x; }).catch(function () { });
+        }
+      });
+
+      await load();
+      if (pre) openEditor(null, pre);
+    }
+  };
+})();
