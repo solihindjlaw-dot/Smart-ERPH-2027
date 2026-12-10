@@ -616,19 +616,50 @@ var ERPH_CORE = (function () {
     store.add('RPH', r);
     return dekorList(store, [r])[0];
   };
-  A['rph.hantar'] = function (store, ctx, u, p) {
-    var r = getRph(store, p.id); needOwner(u, r);
-    if (r.status !== S.DRAF && r.status !== S.BETUL) throw err('STATUS', 'RPH ini sudah dihantar.');
+  /** Medan wajib yang belum diisi sebelum RPH boleh dihantar. */
+  function kekuranganRph(r) {
     var tiada = [];
     if (!r.kelas) tiada.push('Kelas');
     if (!r.standard_kandungan && !r.standard_pembelajaran) tiada.push('Standard Kandungan/Pembelajaran');
     if (!r.objektif) tiada.push('Objektif Pembelajaran');
     if (!r.aktiviti && !r.aktiviti_pengembangan) tiada.push('Aktiviti PdPc');
+    return tiada;
+  }
+  function tanda(r, ctx) { r.status = S.HANTAR; r.tarikh_semak = ''; r.disemak_oleh = ''; r.dikemaskini = ctx.nowIso; }
+  A['rph.hantar'] = function (store, ctx, u, p) {
+    var r = getRph(store, p.id); needOwner(u, r);
+    if (r.status !== S.DRAF && r.status !== S.BETUL) throw err('STATUS', 'RPH ini sudah dihantar.');
+    var tiada = kekuranganRph(r);
     if (tiada.length) throw err('SAH', 'Lengkapkan dahulu sebelum menghantar: ' + tiada.join(', ') + '.');
-    r.status = S.HANTAR; r.tarikh_semak = ''; r.disemak_oleh = ''; r.dikemaskini = ctx.nowIso;
+    tanda(r, ctx);
     store.put('RPH', 'id', r);
     return dekorList(store, [r])[0];
   };
+  /**
+   * Hantar semua RPH guru bagi satu minggu sekali gus (Draf + Perlu Pembetulan). Semuanya atau tiada:
+   * jika ada RPH yang belum lengkap, tiada satu pun dihantar dan RPH bermasalah disenaraikan.
+   */
+  A['rph.hantarMinggu'] = function (store, ctx, u, p) {
+    var m = getMinggu(store, p.minggu_id);
+    var mine = store.all('RPH').filter(function (r) { return r.guru === u.emel && r.minggu_id === m.id; });
+    if (!mine.length) throw err('SAH', 'Tiada RPH untuk Minggu ' + m.no + '. Tambah RPH dahulu.');
+    var hantar = sortBy(mine.filter(function (r) { return r.status === S.DRAF || r.status === S.BETUL; }), function (r) { return r.tarikh + r.masa_mula; });
+    if (!hantar.length) throw err('STATUS', 'Semua RPH Minggu ' + m.no + ' sudah dihantar.');
+    var masalah = [];
+    hantar.forEach(function (r) {
+      var t = kekuranganRph(r);
+      if (t.length) masalah.push(str(r.tarikh).slice(8, 10) + '/' + str(r.tarikh).slice(5, 7) + ' ' + r.subjek + ' ' + r.kelas + ' (' + t.join(', ') + ')');
+    });
+    if (masalah.length) {
+      throw err('SAH', 'Minggu ' + m.no + ' belum boleh dihantar. Lengkapkan dahulu: ' + masalah.slice(0, 6).join('; ') + (masalah.length > 6 ? '; dan ' + (masalah.length - 6) + ' lagi' : '') + '.');
+    }
+    hantar.forEach(function (r) { tanda(r, ctx); store.put('RPH', 'id', r); });
+    return { minggu_id: m.id, minggu_no: m.no, dihantar: hantar.length, jumlah: mine.length, rph: dekorList(store, hantar) };
+  };
+  /** Minggu dianggap "telah dihantar" jika guru ada RPH dan tiada satu pun yang masih Draf. */
+  function mingguDihantar(mine) {
+    return mine.length > 0 && mine.every(function (r) { return r.status !== S.DRAF; });
+  }
   A['rph.tarik'] = function (store, ctx, u, p) {
     var r = getRph(store, p.id); needOwner(u, r);
     if (r.status !== S.HANTAR) throw err('STATUS', 'Hanya RPH berstatus "Dihantar" boleh ditarik balik.');
@@ -1005,8 +1036,10 @@ var ERPH_CORE = (function () {
     var mingguRph = m ? rphs.filter(function (r) { return r.minggu_id === m.id; }) : [];
     var skopRph = mingguRph.filter(function (r) { return emels.indexOf(r.guru) >= 0; });
     out.prestasi = kiraStatus(skopRph);
-    var hantar = {}; skopRph.forEach(function (r) { if (r.status === S.HANTAR || r.status === S.SAH) hantar[r.guru] = 1; });
-    out.prestasi.guru_jumlah = emels.length; out.prestasi.guru_hantar = Object.keys(hantar).length;
+    // guru dikira "telah menghantar" hanya apabila seluruh RPH minggu itu dihantar (tiada draf)
+    var perGuru = {}; skopRph.forEach(function (r) { (perGuru[r.guru] = perGuru[r.guru] || []).push(r); });
+    out.prestasi.guru_jumlah = emels.length;
+    out.prestasi.guru_hantar = Object.keys(perGuru).filter(function (e) { return mingguDihantar(perGuru[e]); }).length;
     out.prestasi.peratus = emels.length ? Math.round(out.prestasi.guru_hantar / emels.length * 100) : 0;
     out.hari = [];
     if (m) {
@@ -1063,8 +1096,9 @@ var ERPH_CORE = (function () {
     if (rujuk) {
       gurus.filter(function (x) { return x.aktif !== 'tidak' && emels.indexOf(x.emel) >= 0; }).forEach(function (x) {
         var mine = semua.filter(function (r) { return r.guru === x.emel && r.minggu_id === rujuk; });
-        if (!mine.some(function (r) { return r.status === S.HANTAR || r.status === S.SAH; })) {
-          belum.push({ emel: x.emel, nama: x.nama, telefon: x.telefon, jawatan: x.jawatan, bilangan_draf: mine.length });
+        if (!mingguDihantar(mine)) {
+          var draf = mine.filter(function (r) { return r.status === S.DRAF; }).length;
+          belum.push({ emel: x.emel, nama: x.nama, telefon: x.telefon, jawatan: x.jawatan, bilangan_draf: draf, bilangan_jumlah: mine.length, bilangan_dihantar: mine.length - draf });
         }
       });
     }
