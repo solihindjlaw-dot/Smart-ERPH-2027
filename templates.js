@@ -50,7 +50,14 @@
     '.rd.rtl-doc td.l{text-align:start;font-size:17px}' +
     '.rd.rtl-doc td.v{font-size:15px}' +
     '.rd.rtl-doc td.v,.rd.rtl-doc td.v div{text-align:right}.rd.rtl-doc .sub{direction:rtl}' +
-    '.rd.rtl-doc .sub{font-weight:700;font-size:13px}';
+    '.rd.rtl-doc .sub{font-weight:700;font-size:13px}' +
+    /* blok pengesahan pentadbir & ringkasan minggu (sentiasa kiri-ke-kanan, label Bahasa Melayu) */
+    '.rd .pg{margin-top:12px;direction:ltr;font-family:Arial,Helvetica,sans-serif}.rd .pgh{font-weight:700;font-size:12.5px;letter-spacing:.04em;margin-bottom:4px;text-align:left}' +
+    '.rd .pg table,.rd.rtl-doc .pg table{width:100%;margin:0}' +
+    '.rd .pg td.l,.rd.rtl-doc .pg td.l{text-align:left;font-size:12px;background:#dde6f7;padding:5px 9px}' +
+    '.rd .pg td.v,.rd .pg td.v div,.rd.rtl-doc .pg td.v{text-align:left;font-size:12.5px;line-height:1.45;font-family:Arial,Helvetica,sans-serif;padding:5px 9px}' +
+    '.rd td.c{text-align:center}.rd .ls td{font-size:12.5px;padding:5px 7px}.rd .ls td.l{text-align:center;font-weight:700;background:#d9ead3}' +
+    '.rd .sig td{height:92px;font-size:12.5px;vertical-align:top;background:#fff}.rd .sig td b{display:block;margin-bottom:46px}';
 
   var FONT_URL = 'https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&display=swap';
 
@@ -68,7 +75,7 @@
     var m = /[A-Za-z\u00C0-\u024F\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.exec(s || '');
     return m && /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(m[0]) ? 'rtl' : 'ltr';
   }
-  function jataUrl() { try { return new URL('jata.png', location.href).href; } catch (e) { return 'img/jata.png'; } }
+  function jataUrl() { try { return new URL('jata.png', location.href).href; } catch (e) { return 'jata.png'; } }
 
   function fmtTarikhMs(iso) {
     var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); if (!m) return '';
@@ -83,7 +90,25 @@
     return (t + ' ' + k).trim();
   }
 
-  /** HTML dokumen RPH tunggal. r = RPH (ada guru_nama, minggu_no). opt = {ulasan: true} papar ulasan pentadbir di bawah jadual. */
+  /** Satu medan "Aktiviti PdPc". RPH lama yang masih menyimpan "pengembangan" digabungkan supaya tiada kandungan hilang. */
+  function aktiviti(r) { return [r.aktiviti, r.aktiviti_pengembangan].filter(Boolean).join('\n'); }
+
+  var STATUS_TEKS = { 'Disahkan': 'DISAHKAN', 'Dihantar': 'MENUNGGU PENGESAHAN', 'Perlu Pembetulan': 'PERLU PEMBETULAN', 'Draf': 'DRAF (BELUM DIHANTAR)' };
+  var STATUS_WARNA = { 'Disahkan': '#1b6e3c', 'Perlu Pembetulan': '#b3261e' };
+  function statusHtml(s) { return '<b' + (STATUS_WARNA[s] ? ' style="color:' + STATUS_WARNA[s] + '"' : '') + '>' + esc(STATUS_TEKS[s] || s || '') + '</b>'; }
+  function tarikhSemak(r) { return r.tarikh_semak ? fmtTarikhMs(String(r.tarikh_semak).slice(0, 10)) : ''; }
+
+  /** Blok "Pengesahan Pentadbir" di bawah jadual RPH: status, tarikh, nama penyemak dan ulasan. */
+  function pengesahanHtml(r) {
+    var disemak = r.status === 'Disahkan' || r.status === 'Perlu Pembetulan';
+    return '<div class="pg" dir="ltr"><div class="pgh">PENGESAHAN PENTADBIR</div>' +
+      '<table><colgroup><col style="width:21.5%"><col style="width:39.1%"><col style="width:15.5%"><col style="width:23.9%"></colgroup>' +
+      '<tr><td class="l">STATUS</td><td class="v">' + statusHtml(r.status) + '</td><td class="l">TARIKH</td><td class="v">' + esc(disemak ? tarikhSemak(r) : '') + '</td></tr>' +
+      '<tr><td class="l">DISEMAK OLEH</td><td class="v" colspan="3">' + esc(disemak ? r.disemak_oleh : '') + '</td></tr>' +
+      '<tr><td class="l">ULASAN</td><td class="v" colspan="3">' + esc(r.ulasan || (disemak ? '—' : '')) + '</td></tr></table></div>';
+  }
+
+  /** HTML dokumen RPH tunggal. r = RPH (ada guru_nama, minggu_no). opt = {ulasan: true} papar ulasan pentadbir di bawah jadual; opt.pengesahan = blok Pengesahan Pentadbir. */
   T.rphHtml = function (r, opt) {
     ensureCss();
     opt = opt || {};
@@ -92,6 +117,8 @@
     var head = '<div class="hd"><img src="' + esc(jataUrl()) + '" alt=""><div class="k">KEMENTERIAN PENDIDIKAN MALAYSIA</div>' +
       '<div class="t">RANCANGAN PENGAJARAN HARIAN (Minggu ' + esc(r.minggu_no || '') + ')</div></div>';
     var note = opt.ulasan && r.ulasan ? '<div class="nb"><b>Ulasan' + (r.disemak_oleh ? ' (' + esc(r.disemak_oleh) + ')' : '') + ':</b> ' + esc(r.ulasan) + '</div>' : '';
+
+    if (opt.pengesahan) note = pengesahanHtml(r);
 
     function lbl(txt, span, cls) { return '<td class="l ' + (cls || '') + '"' + (span ? ' colspan="' + span + '"' : '') + '>' + esc(txt) + '</td>'; }
     function val(txt, span, raw) { return '<td class="v"' + (span ? ' colspan="' + span + '"' : '') + ' dir="' + (raw ? 'rtl' : dirOf(txt)) + '">' + (raw ? txt : esc(txt || '')) + '</td>'; }
@@ -109,7 +136,7 @@
         '<tr>' + lbl(L.sp) + val(r.standard_pembelajaran, 3) + '</tr>' +
         '<tr>' + lbl(L.objektif) + val(r.objektif, 3) + '</tr>' +
         '<tr>' + lbl(L.kriteria) + val(r.kriteria, 3) + '</tr>' +
-        '<tr>' + lbl(L.aktiviti) + val(r.aktiviti, 3) + '</tr>' +
+        '<tr>' + lbl(L.aktiviti) + val(aktiviti(r), 3) + '</tr>' +
         '<tr>' + lbl(L.refleksi) + val(r.refleksi, 3) + '</tr>';
       return '<div class="rd rd-ms" dir="ltr">' + head +
         '<table><colgroup><col style="width:21.5%"><col style="width:39.1%"><col style="width:15.5%"><col style="width:23.9%"></colgroup>' + rows + '</table>' + note + '</div>';
@@ -118,9 +145,6 @@
     // ---------------- JAWI / ARAB (kanan-ke-kiri, 4 lajur: 1881 / 1896 / 1713 / 2953 twip)
     var J = L_JAWI;
     var masa = '<bdi>' + esc(r.masa_mula) + '</bdi> – <bdi>' + esc(r.masa_tamat) + '</bdi>';
-    var akt = '';
-    if (r.aktiviti) akt += '<div class="sub">' + esc(J.pendahuluan) + ':</div><div dir="' + dirOf(r.aktiviti) + '">' + esc(r.aktiviti) + '</div>';
-    if (r.aktiviti_pengembangan) akt += '<div class="sub">' + esc(J.pengembangan) + ':</div><div dir="' + dirOf(r.aktiviti_pengembangan) + '">' + esc(r.aktiviti_pengembangan) + '</div>';
     var rowsJ =
       '<tr>' + lbl(J.nama) + val(r.guru_nama, 3) + '</tr>' +
       '<tr>' + lbl(J.tarikh) + val(fmtTarikhNum(r.tarikh)) + lbl(J.hari) + val(wd ? HARI_JAWI[wd] : '') + '</tr>' +
@@ -130,10 +154,44 @@
       '<tr>' + lbl(J.sk) + val(r.standard_kandungan, 3) + '</tr>' +
       '<tr>' + lbl(J.sp) + val(r.standard_pembelajaran, 3) + '</tr>' +
       '<tr>' + lbl(J.objektif) + val(r.objektif, 3) + '</tr>' +
-      '<tr>' + lbl(J.aktiviti) + val(akt, 3, true) + '</tr>' +
+      '<tr>' + lbl(J.aktiviti) + val(aktiviti(r), 3) + '</tr>' +
       '<tr>' + lbl(J.refleksi) + val(r.refleksi, 3) + '</tr>';
     return '<div class="rd rd-jawi rtl-doc" dir="rtl">' + head +
       '<table><colgroup><col style="width:22.3%"><col style="width:22.5%"><col style="width:20.3%"><col style="width:34.9%"></colgroup>' + rowsJ + '</table>' + note + '</div>';
+  };
+
+  /**
+   * Muka ringkasan RPH seminggu (halaman pertama dokumen gabungan): maklumat guru, jadual RPH, status pengesahan dan ruang tandatangan.
+   * info = {guru_nama, jawatan, sekolah, minggu_no, mula, tamat}; list = RPH minggu itu (sudah diisih).
+   */
+  T.ringkasanMingguHtml = function (info, list) {
+    ensureCss();
+    var cnt = { 'Disahkan': 0, 'Dihantar': 0, 'Perlu Pembetulan': 0, 'Draf': 0 }, penyemak = {};
+    list.forEach(function (r) { cnt[r.status] = (cnt[r.status] || 0) + 1; if (r.status === 'Disahkan' && r.disemak_oleh) penyemak[r.disemak_oleh] = 1; });
+    var nama = Object.keys(penyemak);
+    var head = '<div class="hd"><img src="' + esc(jataUrl()) + '" alt=""><div class="k">KEMENTERIAN PENDIDIKAN MALAYSIA</div>' +
+      '<div class="t">RINGKASAN RANCANGAN PENGAJARAN HARIAN (Minggu ' + esc(info.minggu_no || '') + ')</div></div>';
+    function lbl(t) { return '<td class="l">' + esc(t) + '</td>'; }
+    function val(t, span) { return '<td class="v"' + (span ? ' colspan="' + span + '"' : '') + '>' + esc(t || '') + '</td>'; }
+    var rentang = info.mula && info.tamat ? fmtTarikhMs(info.mula) + ' – ' + fmtTarikhMs(info.tamat) : '';
+    var meta = '<table><colgroup><col style="width:26%"><col style="width:74%"></colgroup>' +
+      '<tr>' + lbl('NAMA GURU') + val(info.guru_nama) + '</tr>' +
+      '<tr>' + lbl('JAWATAN') + val(info.jawatan) + '</tr>' +
+      '<tr>' + lbl('SEKOLAH') + val(info.sekolah) + '</tr>' +
+      '<tr>' + lbl('MINGGU') + val('Minggu ' + (info.minggu_no || '') + (rentang ? ' (' + rentang + ')' : '')) + '</tr>' +
+      '<tr>' + lbl('JUMLAH RPH') + val(String(list.length)) + '</tr>' +
+      '<tr>' + lbl('PENGESAHAN') + val(cnt['Disahkan'] + ' disahkan · ' + cnt['Dihantar'] + ' menunggu pengesahan · ' + cnt['Perlu Pembetulan'] + ' perlu pembetulan · ' + cnt['Draf'] + ' draf') + '</tr></table>';
+    var rows = list.map(function (r, i) {
+      var wd = ERPH_CORE.util.weekday(r.tarikh);
+      return '<tr><td class="c">' + (i + 1) + '</td><td>' + esc((wd ? UI.HARI[wd] : '') + ', ' + fmtTarikhNum(r.tarikh)) + '</td><td class="c">' + esc(r.masa_mula) + '–' + esc(r.masa_tamat) + '</td>' +
+        '<td dir="' + dirOf(r.subjek) + '">' + esc(r.subjek) + '</td><td>' + esc(tahunKelas(r)) + '</td><td class="c">' + statusHtml(r.status) + '</td></tr>';
+    }).join('');
+    var tbl = '<table class="ls" style="margin-top:12px"><colgroup><col style="width:6%"><col style="width:23%"><col style="width:15%"><col style="width:26%"><col style="width:14%"><col style="width:16%"></colgroup>' +
+      '<tr><td class="l">BIL</td><td class="l">HARI / TARIKH</td><td class="l">MASA</td><td class="l">SUBJEK</td><td class="l">KELAS</td><td class="l">STATUS</td></tr>' + rows + '</table>';
+    var sig = '<table class="sig" style="margin-top:16px"><colgroup><col style="width:50%"><col style="width:50%"></colgroup><tr>' +
+      '<td><b>DISEDIAKAN OLEH</b>(' + esc(info.guru_nama || '') + ')<br>Guru</td>' +
+      '<td><b>DISAHKAN OLEH</b>(' + esc(nama.length === 1 ? nama[0] : '') + ')<br>Pentadbir / Penyelia</td></tr></table>';
+    return '<div class="rd rd-ms" dir="ltr">' + head + meta + tbl + sig + '</div>';
   };
 
   // ---------------------------------------------------------------- cetak & PDF
@@ -172,10 +230,37 @@
     return window.html2canvas(el, { scale: scale || 2, backgroundColor: '#ffffff', useCORS: true, logging: false });
   };
 
+  /**
+   * Letak satu kanvas pada PDF bermula di halaman baharu (kecuali first). Jika sedikit terlebih tinggi daripada satu halaman,
+   * ia dikecilkan (>= 80%) supaya muat; jika lebih tinggi lagi, ia dipotong kepada beberapa halaman.
+   */
+  function placeCanvas(pdf, canvas, first) {
+    var pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight(), m = 8;
+    var iw = pw - 2 * m, availH = ph - 2 * m, fullH = canvas.height * iw / canvas.width;
+    if (!first) pdf.addPage();
+    if (fullH <= availH) { pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', m, m, iw, fullH); return; }
+    if (availH / fullH >= 0.8) {
+      var w = iw * availH / fullH;
+      pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', m + (iw - w) / 2, m, w, availH); return;
+    }
+    var pageH = availH * canvas.width / iw, y = 0, n = 0;
+    while (y < canvas.height - 1) {
+      var h = Math.min(pageH, canvas.height - y), s = document.createElement('canvas');
+      s.width = canvas.width; s.height = h;
+      s.getContext('2d').drawImage(canvas, 0, y, canvas.width, h, 0, 0, canvas.width, h);
+      if (n) pdf.addPage();
+      pdf.addImage(s.toDataURL('image/jpeg', 0.92), 'JPEG', m, m, iw, h * iw / canvas.width);
+      y += pageH; n++;
+    }
+  }
+  async function newPdf(orient) {
+    await UI.loadScript(URL_PDF);
+    var J = window.jspdf.jsPDF; return new J({ unit: 'mm', format: 'a4', orientation: orient || 'p' });
+  }
+
   /** Bina jsPDF A4 daripada kanvas (berbilang halaman). orient: 'p' | 'l' */
   T.canvasToPdf = async function (canvas, orient) {
-    await UI.loadScript(URL_PDF);
-    var J = window.jspdf.jsPDF, pdf = new J({ unit: 'mm', format: 'a4', orientation: orient || 'p' });
+    var pdf = await newPdf(orient);
     var pw = pdf.internal.pageSize.getWidth(), ph = pdf.internal.pageSize.getHeight(), m = 8;
     var iw = pw - 2 * m, pageH = (ph - 2 * m) * canvas.width / iw, y = 0, page = 0;
     while (y < canvas.height - 1) {
@@ -185,6 +270,21 @@
       if (page) pdf.addPage();
       pdf.addImage(s.toDataURL('image/jpeg', 0.92), 'JPEG', m, m, iw, h * iw / canvas.width);
       y += pageH; page++;
+    }
+    return pdf;
+  };
+
+  /** Satu PDF daripada senarai HTML: setiap item bermula pada halaman baharu (cth. satu RPH satu halaman). onProgress(i, n) pilihan. */
+  T.htmlListToPdf = async function (list, orient, onProgress) {
+    ensureCss();
+    var pdf = await newPdf(orient), land = orient === 'l';
+    for (var i = 0; i < list.length; i++) {
+      var host = document.createElement('div');
+      host.style.cssText = 'position:fixed;left:-10000px;top:0;background:#fff;padding:28px;width:' + (land ? 1120 : 794) + 'px';
+      host.innerHTML = list[i]; document.body.appendChild(host);
+      try { placeCanvas(pdf, await T.toCanvas(host, 2), i === 0); }
+      finally { host.remove(); }
+      if (onProgress) onProgress(i + 1, list.length);
     }
     return pdf;
   };
