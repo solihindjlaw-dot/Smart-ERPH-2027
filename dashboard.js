@@ -63,7 +63,7 @@
         '<div class="perf-grid">' +
         '<div class="perf-box"><div class="lbl">RPH disahkan</div><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><div class="bignum">' + p.disahkan + '</div>' +
         '<div class="ring" style="--p:' + p.peratus + '"><i>' + p.peratus + '%</i></div></div>' +
-        '<div class="small" style="color:#b7cbdc;margin-top:8px">' + (m ? 'Minggu ' + esc(m.no) + ' · ' : '') + p.guru_hantar + ' daripada ' + p.guru_jumlah + ' guru telah menghantar</div></div>' +
+        '<div class="small" style="color:#b7cbdc;margin-top:8px">' + (m ? 'Minggu ' + esc(m.no) + ' · ' : '') + p.guru_hantar + ' daripada ' + p.guru_jumlah + ' guru telah menghantar RPH seminggu penuh</div></div>' +
         '<div class="perf-box"><div class="lbl">Penyemakan mengikut hari</div>' + (d.hari.length ? '<div class="daybars">' + hariBars + '</div>' : '<div class="small" style="color:#9fc4d8;margin-top:10px">Tiada minggu aktif.</div>') + '</div>' +
         '<div class="perf-box" style="grid-column:1/-1"><div class="lbl">Pengesahan</div><div class="trio"><div><b>' + p.disahkan + '</b><small>Disahkan</small></div><div><b>' + p.menunggu + '</b><small>Menunggu</small></div><div><b>' + p.betul + '</b><small>Pembetulan</small></div></div></div>' +
         '</div><div class="perf-foot"><span>' + esc(u.nama) + '</span><span>' + p.jumlah + ' RPH minggu ini</span></div></div>' +
