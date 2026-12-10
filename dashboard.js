@@ -79,6 +79,12 @@
         }).join('') + '</div>' : '<div class="empty" style="padding:14px">Tiada pengumuman buat masa ini.</div>') + '</div>' +
         '</div></div>' +
 
+        (d.penyelia_status ? '<div class="card" style="margin-bottom:14px"><div class="card-h"><div><h2>' + (d.skop === 'sekolah' ? 'Pengesahan oleh Penyelia' : 'Status Pengesahan Saya') + (m ? ' — Minggu ' + esc(m.no) : '') + '</h2>' +
+          '<div class="small muted">' + (d.skop === 'sekolah' ? 'Penyelia (GPK) yang masih ada RPH guru bawahan menunggu pengesahan.' : 'RPH guru di bawah seliaan anda.') + '</div></div><a class="eyebrow" href="#/laporan">Butiran →</a></div>' +
+          (d.skop === 'sekolah' && d.penyelia_status.some(function (x) { return x.status === 'belum_sahkan'; })
+            ? '<div class="alert warn" style="margin-bottom:10px">' + UI.icon('alert') + '<div class="grow"><b>' + d.penyelia_status.filter(function (x) { return x.status === 'belum_sahkan'; }).length + ' penyelia belum selesai mengesahkan RPH minggu ini</b>' + d.penyelia_status.filter(function (x) { return x.status === 'belum_sahkan'; }).map(function (x) { return esc(x.nama); }).join('; ') + '</div></div>' : '') +
+          UI.penyeliaStatus(d.penyelia_status) + '</div>' : '') +
+
         '<div class="card"><div class="card-h"><h2>Jadual Hari Ini</h2><a class="eyebrow" href="#/jadual">Buka jadual →</a></div>' + sched + '</div>';
 
       UI.on(v, 'click', '[data-prefill]', function (e, b) {
