@@ -20,8 +20,7 @@
         function kv(l, t) { return '<dt>' + l + '</dt><dd' + rtl + '>' + (esc(t) || '—') + '</dd>'; }
         return '<div class="doc-block"><div class="hd"><b>' + esc(r.subjek) + ' · ' + esc(r.kelas) + '</b><span>' + esc(UI.fmtDate(r.tarikh)) + ' (' + esc(UI.fmtDayName(r.tarikh)) + ') · ' + esc(r.masa_mula) + '–' + esc(r.masa_tamat) + (UI.durasi(r.masa_mula, r.masa_tamat) ? ' · ' + UI.durasi(r.masa_mula, r.masa_tamat) : '') + '</span></div>' +
           '<dl class="kv">' + (r.tajuk ? kv('Tajuk / Tema / Bidang', r.tajuk) : '') + kv('Standard Kandungan / Pembelajaran', [r.standard_kandungan, r.standard_pembelajaran].filter(Boolean).join('\n')) +
-          kv('Objektif Pembelajaran', r.objektif) + kv('Kriteria Kejayaan', r.kriteria) + kv(r.aktiviti_pengembangan ? 'Aktiviti PdPc — Pendahuluan' : 'Aktiviti PdPc', r.aktiviti) +
-          (r.aktiviti_pengembangan ? kv('Aktiviti PdPc — Pengembangan', r.aktiviti_pengembangan) : '') + kv('Refleksi', r.refleksi) +
+          kv('Objektif Pembelajaran', r.objektif) + kv('Kriteria Kejayaan', r.kriteria) + kv('Aktiviti PdPc', [r.aktiviti, r.aktiviti_pengembangan].filter(Boolean).join('\n')) + kv('Refleksi', r.refleksi) +
           '<dt>Status</dt><dd>' + UI.statusChip(r.status) + '</dd>' +
           (r.ulasan ? '<dt>Ulasan pentadbir</dt><dd><div class="ulasan' + (r.status === 'Disahkan' ? ' ok' : '') + '">' + esc(r.ulasan) + '<br><small>— ' + esc(r.disemak_oleh) + (r.tarikh_semak ? ', ' + esc(UI.fmtStamp(r.tarikh_semak)) : '') + '</small></div></dd>' : '') +
           '</dl></div>';
