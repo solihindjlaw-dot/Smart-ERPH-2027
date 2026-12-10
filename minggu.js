@@ -1,4 +1,4 @@
-/* Halaman: RPH Mengikut Minggu (rangkuman seminggu + ulasan pentadbir) */
+/* Halaman: RPH Mengikut Minggu — gabungan semua RPH seorang guru pada satu minggu (templat rasmi + pengesahan & ulasan pentadbir) */
 (function () {
   'use strict';
   var esc = UI.esc;
@@ -15,38 +15,47 @@
 
       async function load() { res = await ERPH.api('rph.senarai', { minggu_id: mid, guru: guru }); draw(); }
 
-      function block(r) {
-        var rtl = r.tulisan !== 'Rumi' ? ' class="rtl"' : '';
-        function kv(l, t) { return '<dt>' + l + '</dt><dd' + rtl + '>' + (esc(t) || '—') + '</dd>'; }
-        return '<div class="doc-block"><div class="hd"><b>' + esc(r.subjek) + ' · ' + esc(r.kelas) + '</b><span>' + esc(UI.fmtDate(r.tarikh)) + ' (' + esc(UI.fmtDayName(r.tarikh)) + ') · ' + esc(r.masa_mula) + '–' + esc(r.masa_tamat) + (UI.durasi(r.masa_mula, r.masa_tamat) ? ' · ' + UI.durasi(r.masa_mula, r.masa_tamat) : '') + '</span></div>' +
-          '<dl class="kv">' + (r.tajuk ? kv('Tajuk / Tema / Bidang', r.tajuk) : '') + kv('Standard Kandungan / Pembelajaran', [r.standard_kandungan, r.standard_pembelajaran].filter(Boolean).join('\n')) +
-          kv('Objektif Pembelajaran', r.objektif) + kv('Kriteria Kejayaan', r.kriteria) + kv('Aktiviti PdPc', [r.aktiviti, r.aktiviti_pengembangan].filter(Boolean).join('\n')) + kv('Refleksi', r.refleksi) +
-          '<dt>Status</dt><dd>' + UI.statusChip(r.status) + '</dd>' +
-          (r.ulasan ? '<dt>Ulasan pentadbir</dt><dd><div class="ulasan' + (r.status === 'Disahkan' ? ' ok' : '') + '">' + esc(r.ulasan) + '<br><small>— ' + esc(r.disemak_oleh) + (r.tarikh_semak ? ', ' + esc(UI.fmtStamp(r.tarikh_semak)) : '') + '</small></div></dd>' : '') +
-          '</dl></div>';
+      /** Senarai RPH minggu ini, diisih ikut tarikh & masa, lengkap dengan nama guru/minggu untuk templat. */
+      function senarai() {
+        var m = ERPH.mingguById(mid), nama = ERPH.guruNama(guru);
+        return res.rph.slice().sort(function (a, b) { return (a.tarikh + a.masa_mula) < (b.tarikh + b.masa_mula) ? -1 : 1; })
+          .map(function (r) { return Object.assign({ guru_nama: nama, minggu_no: m ? m.no : '' }, r); });
       }
+      /** Dokumen gabungan: halaman ringkasan + satu halaman bagi setiap RPH (templat rasmi dengan blok pengesahan). */
+      function dokumen() {
+        var m = ERPH.mingguById(mid), gu = S.guru.filter(function (g) { return g.emel === guru; })[0] || S.user, list = senarai();
+        var info = { guru_nama: ERPH.guruNama(guru), jawatan: gu.jawatan || '', sekolah: S.tetapan.nama_sekolah, minggu_no: m ? m.no : '', mula: m ? m.mula : '', tamat: m ? m.tamat : '' };
+        return [Templates.ringkasanMingguHtml(info, list)].concat(list.map(function (r) { return Templates.rphHtml(r, { pengesahan: true }); }));
+      }
+      function namaFail() { var m = ERPH.mingguById(mid); return Templates.safeName('RPH Minggu ' + (m ? m.no : '') + ' ' + ERPH.guruNama(guru)); }
 
       function draw() {
-        var m = ERPH.mingguById(mid), gu = S.guru.filter(function (g) { return g.emel === guru; })[0] || S.user;
+        var m = ERPH.mingguById(mid), list = res.rph, n = list.length;
+        var st = { s: 0, t: 0, b: 0, d: 0 };
+        list.forEach(function (r) { if (r.status === 'Disahkan') st.s++; else if (r.status === 'Dihantar') st.t++; else if (r.status === 'Perlu Pembetulan') st.b++; else st.d++; });
+        var docs = n ? dokumen() : [];
         v.innerHTML =
-          '<div class="page-head"><div><div class="eyebrow">Sejarah RPH</div><h1>RPH Mengikut Minggu</h1><p>Lihat semua RPH minggu lepas dalam format cetak, lengkap dengan status pengesahan dan ulasan pentadbir.</p></div>' +
+          '<div class="page-head"><div><div class="eyebrow">Sejarah RPH</div><h1>RPH Mengikut Minggu</h1><p>Semua RPH seorang guru pada satu minggu, digabungkan dalam templat rasmi sekolah bersama pengesahan dan ulasan pentadbir. Muat turun sebagai satu PDF atau cetak.</p></div>' +
           '<div class="actions">' + (optGuru.length ? '<select id="sel-guru" style="width:auto;max-width:260px">' + optGuru.map(function (g) { return '<option value="' + esc(g.emel) + '"' + (g.emel === guru ? ' selected' : '') + '>' + esc(g.nama) + (g.emel === S.user.emel ? ' (saya)' : '') + '</option>'; }).join('') + '</select>' : '') +
           '<select id="sel-minggu" style="width:auto;max-width:330px">' + ERPH.weekOptions(mid) + '</select>' +
-          '<button class="btn" data-print type="button">' + UI.icon('printer') + 'Cetak</button>' + '<button class="btn" data-pdf type="button">' + UI.icon('pdf') + 'PDF</button></div></div>' +
-          '<div class="doc" id="doc"><div class="doc-head"><span class="eyebrow">Smart eRPH</span><h2>' + esc(S.tetapan.nama_sekolah.toUpperCase()) + '</h2><span class="eyebrow">' + esc(S.tetapan.moto || '') + '</span>' +
-          '<h3>Rancangan Pengajaran Harian — Minggu ' + esc(m ? m.no : '') + '</h3><small>' + esc(gu.nama) + ' · ' + esc(gu.jawatan || '') + ' · ' + esc(m ? UI.fmtRange(m.mula, m.tamat) : '') + '</small></div>' +
-          (res.rph.length ? res.rph.map(block).join('') : '<div class="empty">' + UI.icon('table') + 'Tiada RPH untuk minggu ini.</div>') + '</div>';
+          '<button class="btn" data-print type="button"' + (n ? '' : ' disabled') + '>' + UI.icon('printer') + 'Cetak</button>' + '<button class="btn primary" data-pdf type="button"' + (n ? '' : ' disabled') + '>' + UI.icon('pdf') + 'Muat turun PDF</button></div></div>' +
+          '<div class="card" style="margin-bottom:14px"><div class="small muted">Minggu ' + esc(m ? m.no : '') + (m ? ' · ' + esc(UI.fmtRange(m.mula, m.tamat)) : '') + ' · ' + esc(ERPH.guruNama(guru)) + '</div>' +
+          '<div class="small" style="margin-top:4px"><b>' + n + '</b> RPH · ' + st.s + ' disahkan · ' + st.t + ' menunggu pengesahan · ' + st.b + ' perlu pembetulan · ' + st.d + ' draf</div></div>' +
+          (n ? docs.map(function (h) { return '<div class="paper">' + h + '</div>'; }).join('') : '<div class="card"><div class="empty">' + UI.icon('table') + 'Tiada RPH untuk minggu ini.</div></div>');
       }
 
       v.addEventListener('change', function (e) {
         if (e.target.id === 'sel-minggu') { mid = e.target.value; load(); }
         if (e.target.id === 'sel-guru') { guru = e.target.value; load(); }
       });
-      UI.on(v, 'click', '[data-print]', function () { window.print(); });
+      UI.on(v, 'click', '[data-print]', function () {
+        var docs = dokumen();
+        Templates.print(docs.map(function (h, i) { return '<div' + (i < docs.length - 1 ? ' class="pb"' : '') + '>' + h + '</div>'; }).join(''), namaFail());
+      });
       UI.on(v, 'click', '[data-pdf]', function (e, b) {
         UI.run(b, async function () {
-          var host = document.getElementById('doc'), cv = await Templates.toCanvas(host, 2), pdf = await Templates.canvasToPdf(cv, 'p');
-          var m = ERPH.mingguById(mid); pdf.save(Templates.safeName('RPH Minggu ' + (m ? m.no : '') + ' ' + ERPH.guruNama(guru)) + '.pdf');
+          var docs = dokumen(), pdf = await Templates.htmlListToPdf(docs, 'p', function (i, t) { b.setAttribute('title', 'Menjana ' + i + '/' + t); });
+          pdf.save(namaFail() + '.pdf'); UI.toast('PDF dimuat turun (' + docs.length + ' halaman).', 'ok');
         }).catch(function () { });
       });
       await load();
