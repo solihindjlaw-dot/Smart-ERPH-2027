@@ -229,6 +229,7 @@
           var ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; } x.remove(); return ok;
         }
         modal.el.querySelector('#btn-ai').addEventListener('click', function () {
+          if (!ERPH_CORE.util.promptAktiviti || !ERPH_CORE.util.bersihkanAI) { UI.toast('Fail core.js di GitHub masih versi lama. Muat naik core.js terbaru, kemudian tekan Ctrl+Shift+R.', 'err'); return; }
           var pend = ['Pembelajaran berasaskan inkuiri', 'Pembelajaran berasaskan permainan', 'Pembelajaran koperatif (kumpulan)', 'Pembelajaran berasaskan projek', 'Bercerita / main peranan', 'Pembelajaran kontekstual', 'Pemulihan (murid lemah)', 'Pengayaan (murid cemerlang)'];
           function medan() {
             var o = Object.fromEntries(new FormData(f));
