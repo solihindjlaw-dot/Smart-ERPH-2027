@@ -265,6 +265,11 @@
       } catch (e) {
         throw Object.assign(new Error(e.name === 'AbortError' ? 'Pelayan lambat bertindak. Cuba lagi.' : 'Tidak dapat menghubungi pelayan. Semak sambungan internet dan URL API.'), { code: 'RANGKAIAN' });
       } finally { clearTimeout(t); }
+      if (!j.ok && j.code === 'SIBUK' && (opt._try || 0) < 3) {
+        // Pelayan sibuk (ramai guru menyimpan serentak) dan aksi BELUM dijalankan: cuba semula secara automatik dengan jeda
+        await new Promise(function (r) { setTimeout(r, 1500 * ((opt._try || 0) + 1) + Math.round(Math.random() * 800)); });
+        return ERPH.api(action, payload, Object.assign({}, opt, { _try: (opt._try || 0) + 1 }));
+      }
       if (!j.ok) {
         var err = Object.assign(new Error(j.message || 'Ralat'), { code: j.code });
         if ((j.code === 'AUTH' || j.code === 'DOMAIN') && ERPH.onAuthError) ERPH.onAuthError(err);
