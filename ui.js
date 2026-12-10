@@ -106,6 +106,28 @@
   };
   U.jawatanPeranan = function (p) { return p === 'admin' ? 'Pentadbir' : p === 'penyelia' ? 'Penyelia' : 'Guru'; };
 
+  /**
+   * Senarai status pengesahan setiap penyelia (GPK) bagi satu minggu — dikongsi Dashboard & Laporan.
+   * rows = statusPenyelia daripada API; opt.detail = papar nama guru yang RPH-nya menunggu / belum dihantar.
+   */
+  U.penyeliaStatus = function (rows, opt) {
+    opt = opt || {};
+    if (!rows || !rows.length) return '<div class="empty" style="padding:14px">Belum ada guru ditetapkan di bawah mana-mana penyelia. Tetapkan di <i>Tetapan → Guru &amp; Penyelia</i>.</div>';
+    var hari = (window.ERPH && ERPH.S && ERPH.S.hariIni) || U.todayLocal();
+    return '<div class="mini-list" style="max-height:none">' + rows.map(function (r) {
+      var chip = r.status === 'belum_sahkan' ? '<span class="chip red">Belum sahkan · ' + r.menunggu + ' RPH</span>'
+        : r.status === 'selesai' ? '<span class="chip green">Sudah sahkan</span>' : '<span class="chip st-draf">Belum ada hantaran</span>';
+      var sejak = r.status === 'belum_sahkan' && r.tertua ? ' · menunggu ' + Math.max(0, ERPH_CORE.util.dn(hari) - ERPH_CORE.util.dn(r.tertua)) + ' hari' : '';
+      var sub = r.bilangan_guru + ' guru · ' + r.disahkan + ' disahkan' + (r.betul ? ' · ' + r.betul + ' pembetulan' : '') + (r.guru_belum_hantar ? ' · ' + r.guru_belum_hantar + ' guru belum hantar' : '') + sejak;
+      var det = '';
+      if (opt.detail) {
+        if (r.senarai_menunggu && r.senarai_menunggu.length) det += '<div class="small" style="margin-top:4px;color:var(--red)"><b>Menunggu disahkan:</b> ' + r.senarai_menunggu.map(function (x) { return esc(x.nama) + ' (' + x.n + ')'; }).join('; ') + '</div>';
+        if (r.guru_belum_hantar_nama && r.guru_belum_hantar_nama.length) det += '<div class="small muted" style="margin-top:2px"><b>Belum hantar:</b> ' + r.guru_belum_hantar_nama.map(esc).join('; ') + '</div>';
+      }
+      return '<div class="mini-item" style="align-items:flex-start"><div style="min-width:0"><b>' + esc(r.nama) + '</b>' + (r.jawatan ? ' <span class="chip">' + esc(r.jawatan) + '</span>' : '') + '<small>' + esc(sub) + '</small>' + det + '</div><div style="flex:none">' + chip + '</div></div>';
+    }).join('') + '</div>';
+  };
+
   // ---------------------------------------------------------------- DOM
   /** Delegasi acara: UI.on(root,'click','[data-act]',fn) — fn(event, elemen) */
   U.on = function (root, type, sel, fn) {
