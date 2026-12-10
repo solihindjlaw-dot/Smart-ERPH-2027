@@ -13,7 +13,7 @@ window.ERPH_CONFIG = {
 
   // Projek Supabase (Settings → API)
   SUPABASE_URL: 'https://jwwbojoiavyushmfmpnc.supabase.co',
-  SUPABASE_ANON_KEY: 'sb_secret_6R3uC8m1-ZfS-DGdcF-xBQ_t3suNhtQ',
+  SUPABASE_ANON_KEY: 'sb_publishable_nH8U2eQZE2-mDXolXqH5Gg_b6qgS0Ub',
 
   // Nama baldi storan (dicipta oleh supabase/setup.sql)
   BUCKET_PROFIL: 'profil',
