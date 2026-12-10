@@ -11,7 +11,7 @@
     var jawi = r.templat === 'JAWI' || r.templat === 'ARAB';
     return '<dl class="rph-detail" style="margin-bottom:0">' + item('Tajuk / Tema / Bidang', r.tajuk) + item('Standard Kandungan', r.standard_kandungan) + item('Standard Pembelajaran', r.standard_pembelajaran) +
       item('Objektif Pembelajaran', r.objektif) + (jawi ? '' : item('Kriteria Kejayaan', r.kriteria)) +
-      item(jawi ? 'Aktiviti PdPc — Pendahuluan' : 'Aktiviti PdPc', r.aktiviti) + (jawi ? item('Aktiviti PdPc — Pengembangan', r.aktiviti_pengembangan) : '') + item('Refleksi', r.refleksi) + '</dl>';
+      item('Aktiviti PdPc', [r.aktiviti, r.aktiviti_pengembangan].filter(Boolean).join('\n')) + item('Refleksi', r.refleksi) + '</dl>';
   }
   ERPH.rphDetailHtml = detailHtml;
 
@@ -87,7 +87,9 @@
       function openEditor(r, def) {
         var m = ERPH.mingguById(mid);
         var d = r || Object.assign({ tarikh: (S.hariIni >= m.mula && S.hariIni <= m.tamat) ? S.hariIni : m.mula, masa_mula: '07:30', masa_tamat: '08:30', subjek: '', tahun: '', kelas: '', tulisan: 'Rumi', templat: 'BM',
-          tajuk: '', standard_kandungan: '', standard_pembelajaran: '', objektif: '', kriteria: '', aktiviti: '', aktiviti_pengembangan: '', refleksi: '' }, def || {});
+          tajuk: '', standard_kandungan: '', standard_pembelajaran: '', objektif: '', kriteria: '', aktiviti: '', refleksi: '' }, def || {});
+        // RPH lama yang masih ada 'pengembangan' digabungkan ke dalam satu Aktiviti PdPc supaya tiada kandungan hilang
+        if (d.aktiviti_pengembangan) { d = Object.assign({}, d, { aktiviti: [d.aktiviti, d.aktiviti_pengembangan].filter(Boolean).join('\n'), aktiviti_pengembangan: '' }); }
         if (def && def.subjek) d.templat = ERPH_CORE.util.teka_templat(def.subjek);
         var templatManual = !!r;
         var pustakaRingkas = null;
@@ -112,8 +114,7 @@
           '<div class="stdpick"><div class="row between"><div><b style="color:var(--navy);font-size:13px">Pustaka Standard (DSKP)</b><div class="hint" style="margin:0">Pilih standard daripada DSKP — teks akan dimasukkan ke medan di bawah.</div></div><button class="btn sm" type="button" id="btn-pus">' + UI.icon('book') + 'Pilih standard</button></div><div id="pus-box" hidden></div></div>' +
           '<div class="fgrid">' + ta('tajuk', 'Tajuk / Tema / Bidang', 2) + ta('standard_kandungan', 'Standard Kandungan', 3) + ta('standard_pembelajaran', 'Standard Pembelajaran', 4) +
           ta('objektif', 'Objektif Pembelajaran', 3, 'cth: Pada akhir pembelajaran, murid dapat…') + ta('kriteria', 'Kriteria Kejayaan', 3, 'Dicetak pada templat BM &amp; BI sahaja.') +
-          ta('aktiviti', 'Aktiviti PdPc', 7, 'Langkah-langkah aktiviti pengajaran dan pembelajaran.') +
-          ta('aktiviti_pengembangan', 'Aktiviti PdPc — Pengembangan', 6) +
+          ta('aktiviti', 'Aktiviti PdPc', 9, 'Langkah-langkah aktiviti pengajaran dan pembelajaran (dari awal hingga akhir).') +
           ta('refleksi', 'Refleksi', 3, 'Boleh diisi selepas pengajaran selesai.') + '</div></form>';
 
         var modal = UI.modal({
@@ -124,16 +125,14 @@
         function setTulisan(t) {
           f.tulisan.value = t;
           UI.$$('#seg-tulisan button', modal.el).forEach(function (b) { b.classList.toggle('on', b.dataset.t === t); });
-          ['tajuk', 'standard_kandungan', 'standard_pembelajaran', 'objektif', 'kriteria', 'aktiviti', 'aktiviti_pengembangan', 'refleksi'].forEach(function (n) { f[n].classList.toggle('rtl', t !== 'Rumi'); });
+          ['tajuk', 'standard_kandungan', 'standard_pembelajaran', 'objektif', 'kriteria', 'aktiviti', 'refleksi'].forEach(function (n) { f[n].classList.toggle('rtl', t !== 'Rumi'); });
           if (!templatManual) { if (t === 'Arab') f.templat.value = 'ARAB'; else if (t === 'Jawi') f.templat.value = 'JAWI'; }
           applyTemplat();
         }
-        // Templat JAWI/ARAB: tiada "Kriteria Kejayaan"; aktiviti dipecah kepada Pendahuluan + Pengembangan
+        // Templat JAWI/ARAB: tiada "Kriteria Kejayaan" dalam templat cetakan
         function applyTemplat() {
           var jawi = f.templat.value === 'JAWI' || f.templat.value === 'ARAB';
-          function w(n) { return modal.el.querySelector('[data-w="' + n + '"]'); }
-          w('kriteria').hidden = jawi; w('aktiviti_pengembangan').hidden = !jawi;
-          w('aktiviti').querySelector('label').textContent = jawi ? 'Aktiviti PdPc — Pendahuluan' : 'Aktiviti PdPc';
+          modal.el.querySelector('[data-w="kriteria"]').hidden = jawi;
         }
         UI.on(modal.el, 'click', '#seg-tulisan button', function (e, b) { setTulisan(b.dataset.t); });
         f.templat.addEventListener('change', function () { templatManual = true; applyTemplat(); });
