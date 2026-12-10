@@ -97,19 +97,7 @@
         }
         var tahunOpt = ['1', '2', '3', '4', '5', '6', 'Prasekolah'];
         // Subjek: senarai pilihan (DSKP dahulu) supaya nama subjek sentiasa sepadan dengan Pustaka
-        function subjekHtml(selected) {
-          var pus = [], pn = {};
-          (pustakaRingkas || []).forEach(function (x) { if (!pn[nk(x.subjek)]) { pn[nk(x.subjek)] = 1; pus.push(x.subjek); } });
-          var canon = pus.filter(function (p) { return nk(p) === nk(selected); })[0];
-          if (canon) selected = canon;
-          // Jika Pustaka DSKP sudah ada, jangan tawarkan nama subjek sekolah yang berbeza ejaan daripada DSKP (elak Pustaka tidak muncul)
-          var lain = pus.length ? [] : S.subjek.filter(function (x) { return !pn[nk(x)]; });
-          if (selected && selected !== '__lain' && !canon && lain.map(nk).indexOf(nk(selected)) < 0) lain.unshift(selected);
-          var h = '<option value="">— pilih subjek —</option>';
-          if (pus.length) h += '<optgroup label="Daripada DSKP">' + UI.options(pus, selected) + '</optgroup>';
-          if (lain.length) h += '<optgroup label="' + (pus.length ? 'Subjek semasa (tiada dalam DSKP)' : 'Subjek sekolah') + '">' + UI.options(lain, selected) + '</optgroup>';
-          return h + '<option value="__lain"' + (selected === '__lain' ? ' selected' : '') + '>✎ Lain-lain (taip sendiri)…</option>';
-        }
+        function subjekHtml(selected) { return UI.subjekOptions(selected, pustakaRingkas, S.subjek); }
         var body = '<datalist id="dl-kel">' + S.kelas.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>' +
           '<form id="f-rph" autocomplete="off"><div class="fgrid c3">' +
           '<div class="field"><label>Tarikh</label><input type="date" name="tarikh" value="' + esc(d.tarikh) + '" min="' + esc(m.mula) + '" max="' + esc(m.tamat) + '" required></div>' +
