@@ -137,6 +137,12 @@ input[readonly], input:disabled, select:disabled, textarea:disabled { background
 .alert.err { background: var(--red-bg); border-color: var(--red-line); color: #8e2a1f; }
 .alert.ok { background: var(--green-bg); border-color: var(--green-line); color: #0b5a3d; }
 .alert.info { background: var(--blue-bg); border-color: #c4dbf3; color: #1a4a80; }
+.ai-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 2px 0 8px; }
+.ai-row .hint { margin: 0; }
+.ai-steps { margin: 0 0 12px 18px; padding: 0; font-size: 13px; line-height: 1.55; }
+.ai-links { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0 14px; }
+.ai-links a.btn { text-decoration: none; }
+.ai-prompt { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px !important; line-height: 1.5; }
 .alert .grow b { display: block; }
 
 .avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--navy); color: #fff; font-weight: 800; font-size: 11px; display: grid; place-items: center; overflow: hidden; flex: none; }
