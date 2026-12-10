@@ -12,7 +12,10 @@
 
   ERPH.pages.laporan = {
     render: async function (v) {
-      var S = ERPH.S, f = { guru: '', minggu_id: S.mingguSemasa || '', subjek: '', status: '', dari: '', hingga: '' }, d = null;
+      var S = ERPH.S, f = { guru: '', penyelia: '', minggu_id: S.mingguSemasa || '', subjek: '', status: '', dari: '', hingga: '' }, d = null;
+      var jenisAdmin = S.user.peranan === 'admin';
+      // penyelia yang mempunyai guru di bawahnya (untuk penapis GB/admin)
+      var penyeliaOpt = S.guru.filter(function (g) { return (g.peranan === 'admin' || g.peranan === 'penyelia') && S.guru.some(function (x) { return x.penyelia === g.emel; }); });
 
       async function load() { d = await ERPH.api('laporan', f); draw(); }
 
@@ -36,8 +39,12 @@
         v.innerHTML =
           '<div class="page-head"><div><div class="eyebrow">Modul laporan</div><h1>Laporan &amp; Analitik</h1><p>Statistik penyerahan dan pengesahan RPH, boleh ditapis dan dieksport. Gunakan senarai guru belum hantar untuk membuat makluman.</p></div>' +
           '<div class="actions"><button class="btn" data-x="csv" type="button">' + UI.icon('download') + 'CSV</button><button class="btn" data-x="pdf" type="button">' + UI.icon('pdf') + 'PDF</button></div></div>' +
+          '<div class="card" style="margin-bottom:14px"><div class="card-h"><div><h2>Status Pengesahan Penyelia' + (d.minggu_rujukan_no ? ' — Minggu ' + esc(d.minggu_rujukan_no) : '') + '</h2>' +
+          '<div class="small muted">' + (jenisAdmin ? 'Setiap penyelia (GPK) dan guru di bawah seliaannya. Merah = masih ada RPH menunggu disahkan.' : 'Status RPH guru di bawah seliaan anda.') + '</div></div></div>' +
+          UI.penyeliaStatus(d.penyelia_status, { detail: true }) + '</div>' +
           '<div class="card" style="margin-bottom:14px"><div class="filters">' +
-          '<div><label>Guru</label><select id="f-guru"><option value="">Semua guru</option>' + S.guru.map(function (g) { return '<option value="' + esc(g.emel) + '"' + (g.emel === f.guru ? ' selected' : '') + '>' + esc(g.nama) + '</option>'; }).join('') + '</select></div>' +
+          (jenisAdmin ? '<div><label>Penyelia</label><select id="f-penyelia"><option value="">Semua penyelia</option>' + penyeliaOpt.map(function (g) { return '<option value="' + esc(g.emel) + '"' + (g.emel === f.penyelia ? ' selected' : '') + '>' + esc(g.nama) + '</option>'; }).join('') + '<option value="-"' + (f.penyelia === '-' ? ' selected' : '') + '>Tanpa penyelia</option></select></div>' : '') +
+          '<div><label>Guru</label><select id="f-guru"><option value="">Semua guru</option>' + (d.guru_skop || S.guru).map(function (g) { return '<option value="' + esc(g.emel) + '"' + (g.emel === f.guru ? ' selected' : '') + '>' + esc(g.nama) + '</option>'; }).join('') + '</select></div>' +
           '<div><label>Minggu</label><select id="f-minggu"><option value="">Semua minggu</option>' + ERPH.weekOptions(f.minggu_id) + '</select></div>' +
           '<div><label>Subjek</label><input id="f-subjek" value="' + esc(f.subjek) + '" placeholder="Semua subjek" list="dl-sub"><datalist id="dl-sub">' + S.subjek.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist></div>' +
           '<div><label>Status</label><select id="f-status">' + UI.options(['Draf', 'Dihantar', 'Disahkan', 'Perlu Pembetulan'], f.status, 'Semua status') + '</select></div>' +
@@ -49,7 +56,7 @@
           (d.belum_hantar.length ? '<button class="btn sm" data-copy type="button">' + UI.icon('copy') + 'Salin peringatan</button>' : '') + '</div>' +
           (d.belum_hantar.length ? '<div class="mini-list" style="max-height:none">' + d.belum_hantar.map(function (g) {
             var wa = waLink(g.telefon, 'Assalamualaikum ' + g.nama + ', peringatan: sila hantar RPH Minggu ' + d.minggu_rujukan_no + ' melalui SMART eRPH. Terima kasih.');
-            return '<div class="mini-item"><div><b>' + esc(g.nama) + '</b><small>' + esc(g.jawatan) + (g.bilangan_jumlah ? ' · ' + g.bilangan_dihantar + ' / ' + g.bilangan_jumlah + ' RPH dihantar, ' + g.bilangan_draf + ' draf belum dihantar' : ' · tiada RPH') + '</small></div>' +
+            return '<div class="mini-item"><div><b>' + esc(g.nama) + '</b><small>' + esc(g.jawatan) + (jenisAdmin ? ' · Penyelia: ' + esc(g.penyelia_nama || 'tiada') : '') + (g.bilangan_jumlah ? ' · ' + g.bilangan_dihantar + ' / ' + g.bilangan_jumlah + ' RPH dihantar, ' + g.bilangan_draf + ' draf belum dihantar' : ' · tiada RPH') + '</small></div>' +
               (wa ? '<a class="btn sm" href="' + esc(wa) + '" target="_blank" rel="noopener">' + UI.icon('message') + 'WhatsApp</a>' : '<span class="small muted">tiada no. telefon</span>') + '</div>';
           }).join('') + '</div>' : '<div class="alert ok">' + UI.icon('check') + '<div class="grow">Semua guru dalam skop anda telah menghantar RPH bagi minggu ini.</div></div>') + '</div>' +
           '<div class="card"><div class="card-h"><h2>Senarai RPH</h2><span class="muted small">' + (d.jumlah_senarai > d.senarai.length ? 'Memaparkan ' + d.senarai.length + ' terkini daripada ' + d.jumlah_senarai : d.jumlah_senarai + ' rekod') + '</span></div>' +
@@ -58,7 +65,7 @@
       }
 
       v.addEventListener('change', function (e) {
-        var map = { 'f-guru': 'guru', 'f-minggu': 'minggu_id', 'f-subjek': 'subjek', 'f-status': 'status', 'f-dari': 'dari', 'f-hingga': 'hingga' };
+        var map = { 'f-penyelia': 'penyelia', 'f-guru': 'guru', 'f-minggu': 'minggu_id', 'f-subjek': 'subjek', 'f-status': 'status', 'f-dari': 'dari', 'f-hingga': 'hingga' };
         if (map[e.target.id]) { f[map[e.target.id]] = e.target.value; load(); }
       });
       UI.on(v, 'click', '[data-copy]', function () {
