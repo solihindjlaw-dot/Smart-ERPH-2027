@@ -24,8 +24,9 @@
       /** Dokumen gabungan: halaman ringkasan + satu halaman bagi setiap RPH (templat rasmi dengan blok pengesahan). */
       function dokumen() {
         var m = ERPH.mingguById(mid), gu = S.guru.filter(function (g) { return g.emel === guru; })[0] || S.user, list = senarai();
-        var info = { guru_nama: ERPH.guruNama(guru), jawatan: gu.jawatan || '', sekolah: S.tetapan.nama_sekolah, minggu_no: m ? m.no : '', mula: m ? m.mula : '', tamat: m ? m.tamat : '' };
-        return [Templates.ringkasanMingguHtml(info, list)].concat(list.map(function (r) { return Templates.rphHtml(r, { pengesahan: true }); }));
+        var tt = res.tandatangan || {};
+        var info = { guru_nama: ERPH.guruNama(guru), jawatan: gu.jawatan || '', sekolah: S.tetapan.nama_sekolah, minggu_no: m ? m.no : '', mula: m ? m.mula : '', tamat: m ? m.tamat : '', tandatangan: tt };
+        return [Templates.ringkasanMingguHtml(info, list)].concat(list.map(function (r) { return Templates.rphHtml(r, { pengesahan: true, tandatangan: tt[r.disemak_emel] }); }));
       }
       function namaFail() { var m = ERPH.mingguById(mid); return Templates.safeName('RPH Minggu ' + (m ? m.no : '') + ' ' + ERPH.guruNama(guru)); }
 
@@ -35,7 +36,7 @@
         list.forEach(function (r) { if (r.status === 'Disahkan') st.s++; else if (r.status === 'Dihantar') st.t++; else if (r.status === 'Perlu Pembetulan') st.b++; else st.d++; });
         var docs = n ? dokumen() : [];
         v.innerHTML =
-          '<div class="page-head"><div><div class="eyebrow">Sejarah RPH</div><h1>RPH Mengikut Minggu</h1><p>Semua RPH seorang guru pada satu minggu, digabungkan dalam templat rasmi sekolah bersama pengesahan dan ulasan pentadbir. Muat turun sebagai satu PDF atau cetak.</p></div>' +
+          '<div class="page-head"><div><div class="eyebrow">Sejarah RPH</div><h1>RPH Mengikut Minggu</h1><p>Semua RPH seorang guru pada satu minggu, digabungkan dalam templat rasmi sekolah bersama pengesahan, ulasan dan tandatangan digital pentadbir. Muat turun sebagai satu PDF atau cetak.</p></div>' +
           '<div class="actions">' + (optGuru.length ? '<select id="sel-guru" style="width:auto;max-width:260px">' + optGuru.map(function (g) { return '<option value="' + esc(g.emel) + '"' + (g.emel === guru ? ' selected' : '') + '>' + esc(g.nama) + (g.emel === S.user.emel ? ' (saya)' : '') + '</option>'; }).join('') + '</select>' : '') +
           '<select id="sel-minggu" style="width:auto;max-width:330px">' + ERPH.weekOptions(mid) + '</select>' +
           '<button class="btn" data-print type="button"' + (n ? '' : ' disabled') + '>' + UI.icon('printer') + 'Cetak</button>' + '<button class="btn primary" data-pdf type="button"' + (n ? '' : ' disabled') + '>' + UI.icon('pdf') + 'Muat turun PDF</button></div></div>' +
