@@ -25,7 +25,7 @@
             return '<div class="rph-item" data-id="' + esc(x.id) + '"><div class="row between" style="flex-wrap:nowrap"><div class="grow"><div class="top-line"><h3>' + esc(x.subjek) + '</h3><span class="muted small">' + esc(x.kelas) + '</span>' + UI.statusChip(x.status) + '</div>' +
               '<div class="meta mono">' + esc(UI.fmtDate(x.tarikh)) + ', ' + esc(UI.fmtDayName(x.tarikh).toLowerCase()) + ' · ' + esc(x.masa_mula) + '–' + esc(x.masa_tamat) + ' · Minggu ' + esc(x.minggu_no) + '</div>' +
               (x.jumlah_murid ? '<div class="row" style="margin-top:8px;gap:10px"><div class="progress" style="width:150px"><i style="width:' + pct + '%"></i></div><span class="small ' + (x.lengkap ? '' : 'muted') + '">' + x.dinilai + ' / ' + x.jumlah_murid + ' murid dinilai</span></div>' :
-                '<div class="small" style="color:var(--amber);margin-top:6px">Tiada murid berdaftar untuk kelas ini. Minta pentadbir menambah murid dalam Tetapan.</div>') + '</div>' +
+                '<div class="small" style="color:var(--amber);margin-top:6px">Tiada murid yang sesuai untuk subjek ini dalam kelas ini. Minta pentadbir menambah murid atau menetapkan agama murid dalam Tetapan.</div>') + '</div>' +
               '<button class="btn teal" data-open type="button"' + (x.jumlah_murid ? '' : ' disabled') + '>' + UI.icon('clipboard') + (x.lengkap ? 'Semak PBD' : 'Isi PBD') + '</button></div></div>';
           }).join('') : '<div class="card"><div class="empty">' + UI.icon('clipboard') + (mid === 'semua' ? 'Tiada RPH yang belum lengkap dinilai. Syabas!' : 'Tiada RPH untuk dipaparkan. PBD berdasarkan RPH yang anda sediakan dalam <a href="#/rph">Pengisian RPH</a>.') + '</div></div>');
       }
@@ -60,8 +60,16 @@
           m.el.querySelector('#pbd-count').textContent = nilaiCount() + ' / ' + rows.length + ' murid dinilai';
           ERPH.hydrateMedia(host);
         }
+        // Murid dipaparkan mengikut subjek: Pendidikan Islam/Jawi/Arab -> murid Islam; Pendidikan Moral -> murid Bukan Islam
+        function kumpulanBanner() {
+          if (!d.kumpulan) return '';
+          var teks = d.semua
+            ? 'Memaparkan <b>semua murid kelas</b> (' + d.jumlah_kelas + ' murid).'
+            : 'Memaparkan murid <b>' + esc(d.kumpulan) + '</b> sahaja (' + rows.length + ' daripada ' + d.jumlah_kelas + ' murid kelas).' + (d.tanpa_agama ? ' ' + d.tanpa_agama + ' murid belum ditetapkan agama turut dipaparkan.' : '');
+          return '<div class="alert info" style="margin-bottom:10px">' + UI.icon('info') + '<div class="grow">' + teks + '</div><button class="btn sm" data-semua type="button">' + (d.semua ? 'Tunjuk ' + esc(d.kumpulan) + ' sahaja' : 'Tunjuk semua murid kelas') + '</button></div>';
+        }
         function drawAll() {
-          host.innerHTML = '<div class="row between" style="margin-bottom:10px"><div class="small muted">' + esc(UI.fmtDateLong(r.tarikh)) + ' · ' + esc(r.masa_mula) + '–' + esc(r.masa_tamat) + ' · Minggu ' + esc(r.minggu_no) + '</div>' +
+          host.innerHTML = kumpulanBanner() + '<div class="row between" style="margin-bottom:10px"><div class="small muted">' + esc(UI.fmtDateLong(r.tarikh)) + ' · ' + esc(r.masa_mula) + '–' + esc(r.masa_tamat) + ' · Minggu ' + esc(r.minggu_no) + '</div>' +
             '<div class="row"><select id="pbd-filter" style="width:auto"><option value="semua">Semua murid</option><option value="belum">Belum dinilai sahaja</option></select>' +
             (editable ? '<select id="pbd-bulk" style="width:auto"><option value="">Tetapkan semua…</option>' + [1, 2, 3, 4, 5, 6].map(function (i) { return '<option value="' + i + '">Semua → TP' + i + '</option>'; }).join('') + '<option value="x">Kosongkan semua</option></select>' : '') + '</div></div>' + legend() +
             '<div id="pbd-rows" style="margin-top:10px"></div>';
@@ -70,6 +78,16 @@
         }
         drawAll();
 
+        // Tukar antara "murid dalam kumpulan subjek" dan "semua murid kelas" tanpa membuang TP yang belum disimpan
+        UI.on(host, 'click', '[data-semua]', function (e, b) {
+          UI.run(b, async function () {
+            var d2 = await ERPH.api('pbd.muat', { rph_id: rphId, semua: !d.semua }), cur = {};
+            rows.forEach(function (x) { cur[x.id] = x; });
+            rows = d2.murid.map(function (m) { return cur[m.id] || Object.assign({}, m); });
+            d.semua = d2.semua; d.jumlah_kelas = d2.jumlah_kelas; d.tanpa_agama = d2.tanpa_agama;
+            drawAll();
+          }).catch(function () { });
+        });
         host.addEventListener('change', function (e) {
           if (e.target.id === 'pbd-filter') { filter = e.target.value; drawList(); }
           if (e.target.id === 'pbd-bulk') {
