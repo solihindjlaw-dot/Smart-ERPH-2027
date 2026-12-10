@@ -61,6 +61,60 @@
       (function () {
         var el = $('#c-guru'), list = [];
         async function load() { list = await ERPH.api('guru.senarai', {}); draw(); }
+        var aktif = function (g) { return g.aktif !== 'tidak'; };
+        /** Guru yang sah di bawah seorang penyelia (aktif, bukan penyelia itu sendiri). */
+        function bawah(emel) { return list.filter(function (g) { return aktif(g) && g.penyelia === emel && g.emel !== emel; }); }
+        function tanpaPenyelia(pent) {
+          var ok = {}; pent.forEach(function (p) { ok[p.emel] = 1; });
+          return list.filter(function (g) { return aktif(g) && !ok[g.penyelia]; });
+        }
+        function seliaanHtml(pent) {
+          var tp = tanpaPenyelia(pent);
+          return '<hr class="sep"><div class="card-h" style="margin-bottom:4px"><h2 style="font-size:13.5px">Seliaan Penyelia</h2></div>' +
+            '<p class="hint" style="margin:0 0 8px">Setiap penyelia (GPK1, GPK HEM, GPK Kokurikulum dll.) hanya melihat dan mengesahkan RPH guru di bawah seliaannya. GB/admin melihat semua guru. Tekan <b>Tetapkan guru</b> untuk memilih ramai guru sekali gus.</p>' +
+            '<div class="mini-list" style="max-height:none">' + pent.map(function (p) {
+              var n = bawah(p.emel).length;
+              return '<div class="mini-item"><div><b>' + esc(p.nama) + '</b><small>' + esc(p.jawatan || '') + ' · ' + UI.jawatanPeranan(p.peranan) + ' · ' + n + ' guru di bawah</small></div>' +
+                '<button class="btn sm" data-seliaan="' + esc(p.emel) + '" type="button">Tetapkan guru</button></div>';
+            }).join('') +
+            '<div class="mini-item"><div><b>Tanpa penyelia</b><small>' + tp.length + ' guru — disemak oleh GB/admin sahaja</small></div></div></div>';
+        }
+        function dialogSeliaan(p) {
+          var sel = {}; bawah(p.emel).forEach(function (g) { sel[g.emel] = 1; });
+          var senarai = list.filter(function (g) { return aktif(g) && g.emel !== p.emel && g.peranan !== 'admin'; });
+          var nama = function (e) { var x = list.filter(function (g) { return g.emel === e; })[0]; return x ? x.nama : ''; };
+          var m = UI.modal({
+            title: 'Guru di bawah ' + p.nama, wide: false,
+            body: '<p class="hint" style="margin-top:0">Tandakan guru yang dipertanggungjawabkan kepada penyelia ini. Guru yang sedang diselia penyelia lain akan dipindahkan.</p>' +
+              '<div class="row" style="gap:8px;margin-bottom:8px"><input id="sl-q" placeholder="Cari nama guru" style="flex:1"><button class="btn sm" id="sl-semua" type="button">Pilih semua</button><button class="btn sm" id="sl-kosong" type="button">Kosongkan</button></div>' +
+              '<div class="mini-list" id="sl-list" style="max-height:340px">' + senarai.map(function (g) {
+                var lain = g.penyelia && g.penyelia !== p.emel && nama(g.penyelia) ? ' · kini: ' + esc(nama(g.penyelia)) : '';
+                return '<label class="mini-item" data-n="' + esc(g.nama.toLowerCase()) + '" style="cursor:pointer"><span style="display:flex;gap:10px;align-items:center;min-width:0"><input type="checkbox" value="' + esc(g.emel) + '"' + (sel[g.emel] ? ' checked' : '') + '><span style="min-width:0"><b>' + esc(g.nama) + '</b><small>' + esc(g.jawatan || '') + lain + '</small></span></span></label>';
+              }).join('') + '</div><div class="small muted" id="sl-kira" style="margin-top:8px"></div>',
+            footer: '<button class="btn" data-close type="button">Batal</button><button class="btn primary" id="sl-simpan" type="button">Simpan</button>'
+          });
+          var kira = function () { m.el.querySelector('#sl-kira').textContent = m.el.querySelectorAll('#sl-list input:checked').length + ' guru dipilih'; };
+          kira();
+          m.el.addEventListener('change', kira);
+          m.el.querySelector('#sl-q').addEventListener('input', function (e) {
+            var q = e.target.value.toLowerCase().trim();
+            m.el.querySelectorAll('#sl-list label').forEach(function (l) { l.style.display = !q || l.dataset.n.indexOf(q) >= 0 ? '' : 'none'; });
+          });
+          m.el.querySelector('#sl-semua').addEventListener('click', function () { m.el.querySelectorAll('#sl-list label:not([style*="none"]) input').forEach(function (c) { c.checked = true; }); kira(); });
+          m.el.querySelector('#sl-kosong').addEventListener('click', function () { m.el.querySelectorAll('#sl-list input').forEach(function (c) { c.checked = false; }); kira(); });
+          m.el.querySelector('#sl-simpan').addEventListener('click', function (e) {
+            var emels = Array.prototype.map.call(m.el.querySelectorAll('#sl-list input:checked'), function (c) { return c.value; });
+            UI.run(e.currentTarget, async function () {
+              var r = await ERPH.api('guru.tetapSeliaan', { penyelia: p.emel, emels: emels });
+              m.close(); await ERPH.refreshBoot(); await load();
+              UI.toast(r.bilangan + ' guru kini di bawah ' + p.nama + (r.dilangkau.length ? ' (dilangkau: ' + r.dilangkau.join(', ') + ')' : '') + '.', 'ok');
+            }).catch(fail);
+          });
+        }
+        el.addEventListener('click', function (e) {
+          var b = e.target.closest('[data-seliaan]'); if (!b) return;
+          var p = list.filter(function (g) { return g.emel === b.dataset.seliaan; })[0]; if (p) dialogSeliaan(p);
+        });
         function draw() {
           var pent = list.filter(function (g) { return (g.peranan === 'admin' || g.peranan === 'penyelia') && g.aktif !== 'tidak'; });
           el.innerHTML = '<div class="card-h"><h2>Guru &amp; Penyelia</h2><span class="chip">' + list.length + ' guru</span></div>' +
@@ -70,6 +124,7 @@
                 '<select data-f="peranan">' + UI.options([{ v: 'guru', l: 'Guru' }, { v: 'penyelia', l: 'Penyelia' }, { v: 'admin', l: 'Admin' }], g.peranan) + '</select>' +
                 '<select data-f="penyelia"' + (g.peranan !== 'guru' && g.peranan !== 'penyelia' ? ' disabled' : '') + '>' + UI.options(pent.filter(function (p) { return p.emel !== g.emel; }).map(function (p) { return { v: p.emel, l: p.nama }; }), g.penyelia, '— tiada penyelia —') + '</select></div>';
             }).join('') + '</div>' +
+            seliaanHtml(pent) +
             '<hr class="sep"><form id="f-gtambah" class="row" style="flex-wrap:nowrap"><input name="emel" type="email" placeholder="emel guru (pra-daftar)" required><input name="nama" placeholder="Nama (pilihan)"><button class="btn" type="submit">' + UI.icon('plus') + 'Tambah</button></form>' +
             '<div class="hint">Guru lain akan didaftar secara automatik apabila mereka log masuk buat kali pertama.</div>';
         }
