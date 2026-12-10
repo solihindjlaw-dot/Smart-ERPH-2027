@@ -96,12 +96,27 @@
           return '<div class="field full" data-w="' + name + '"><label>' + label + '</label><textarea name="' + name + '" rows="' + rows + '" class="' + (d.tulisan !== 'Rumi' ? 'rtl' : '') + '">' + esc(d[name]) + '</textarea>' + (hint ? '<div class="hint">' + hint + '</div>' : '') + '</div>';
         }
         var tahunOpt = ['1', '2', '3', '4', '5', '6', 'Prasekolah'];
-        var body = '<datalist id="dl-sub">' + S.subjek.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist><datalist id="dl-kel">' + S.kelas.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>' +
+        // Subjek: senarai pilihan (DSKP dahulu) supaya nama subjek sentiasa sepadan dengan Pustaka
+        function subjekHtml(selected) {
+          var pus = [], pn = {};
+          (pustakaRingkas || []).forEach(function (x) { if (!pn[nk(x.subjek)]) { pn[nk(x.subjek)] = 1; pus.push(x.subjek); } });
+          var canon = pus.filter(function (p) { return nk(p) === nk(selected); })[0];
+          if (canon) selected = canon;
+          // Jika Pustaka DSKP sudah ada, jangan tawarkan nama subjek sekolah yang berbeza ejaan daripada DSKP (elak Pustaka tidak muncul)
+          var lain = pus.length ? [] : S.subjek.filter(function (x) { return !pn[nk(x)]; });
+          if (selected && selected !== '__lain' && !canon && lain.map(nk).indexOf(nk(selected)) < 0) lain.unshift(selected);
+          var h = '<option value="">— pilih subjek —</option>';
+          if (pus.length) h += '<optgroup label="Daripada DSKP">' + UI.options(pus, selected) + '</optgroup>';
+          if (lain.length) h += '<optgroup label="' + (pus.length ? 'Subjek semasa (tiada dalam DSKP)' : 'Subjek sekolah') + '">' + UI.options(lain, selected) + '</optgroup>';
+          return h + '<option value="__lain"' + (selected === '__lain' ? ' selected' : '') + '>✎ Lain-lain (taip sendiri)…</option>';
+        }
+        var body = '<datalist id="dl-kel">' + S.kelas.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>' +
           '<form id="f-rph" autocomplete="off"><div class="fgrid c3">' +
           '<div class="field"><label>Tarikh</label><input type="date" name="tarikh" value="' + esc(d.tarikh) + '" min="' + esc(m.mula) + '" max="' + esc(m.tamat) + '" required></div>' +
           '<div class="field"><label>Masa mula</label><input type="time" name="masa_mula" value="' + esc(d.masa_mula) + '" required></div>' +
           '<div class="field"><label>Masa tamat</label><input type="time" name="masa_tamat" value="' + esc(d.masa_tamat) + '" required></div>' +
-          '<div class="field"><label>Subjek</label><input name="subjek" list="dl-sub" value="' + esc(d.subjek) + '" required></div>' +
+          '<div class="field"><label>Subjek</label><select name="subjek" required>' + subjekHtml(d.subjek) + '</select>' +
+          '<input name="subjek_lain" placeholder="Taip nama subjek" hidden style="margin-top:6px"><div class="hint" id="sub-hint" style="color:var(--amber, #b45309)"></div></div>' +
           '<div class="field"><label>Tahun</label><select name="tahun">' + UI.options(tahunOpt, d.tahun, '— pilih —') + '</select></div>' +
           '<div class="field"><label>Kelas</label><input name="kelas" list="dl-kel" value="' + esc(d.kelas) + '" placeholder="cth: 1 Alamanda" required></div>' +
           '<div class="field" style="grid-column:span 2"><label>Tulisan kandungan</label><div class="seg" id="seg-tulisan">' + ['Rumi', 'Arab', 'Jawi'].map(function (t) { return '<button type="button" data-t="' + t + '" class="' + (d.tulisan === t ? 'on' : '') + '">' + t + '</button>'; }).join('') + '</div><input type="hidden" name="tulisan" value="' + esc(d.tulisan) + '"></div>' +
@@ -134,8 +149,34 @@
         }
         UI.on(modal.el, 'click', '#seg-tulisan button', function (e, b) { setTulisan(b.dataset.t); });
         f.templat.addEventListener('change', function () { templatManual = true; applyTemplat(); });
-        f.subjek.addEventListener('change', function () { if (!templatManual) { f.templat.value = ERPH_CORE.util.teka_templat(f.subjek.value); applyTemplat(); } });
-        applyTemplat();
+        var subLain = f.subjek_lain, subHint = modal.el.querySelector('#sub-hint');
+        function pustakaInfo(v) { return (pustakaRingkas || []).filter(function (x) { return x.subjek === v; })[0]; }
+        function setTemplatDariSubjek(v, pi) {
+          if (templatManual || !v) return;
+          var tp = (pi && pi.templat) || ERPH_CORE.util.teka_templat(v);
+          f.templat.value = tp; setTulisan(tp === 'ARAB' ? 'Arab' : tp === 'JAWI' ? 'Jawi' : 'Rumi');
+        }
+        function subjekUI() {
+          var v = f.subjek.value, lain = v === '__lain';
+          subLain.hidden = !lain; subLain.required = lain;
+          var ada = lain || !v || pustakaInfo(v);
+          subHint.textContent = (!ada && pustakaRingkas && pustakaRingkas.length) ? 'Subjek ini tiada dalam Pustaka DSKP — Standard Kandungan/Pembelajaran perlu ditaip sendiri.' : '';
+        }
+        f.subjek.addEventListener('change', function () {
+          var v = f.subjek.value; subjekUI();
+          if (v === '__lain') { subLain.focus(); return; }
+          setTemplatDariSubjek(v, pustakaInfo(v));
+          var ps = box && box.querySelector('#pus-sub'); // selaraskan pemilih Pustaka jika sedang dibuka
+          if (ps && v && UI.$$('option', ps).some(function (o) { return o.value === v; })) { ps.value = v; if (ps.onchange) ps.onchange(); }
+        });
+        subLain.addEventListener('change', function () { if (!templatManual && subLain.value.trim()) { f.templat.value = ERPH_CORE.util.teka_templat(subLain.value); applyTemplat(); } });
+        function setSubjek(v) { if (!UI.$$('option', f.subjek).some(function (o) { return o.value === v; })) f.subjek.innerHTML = subjekHtml(v); f.subjek.value = v; subjekUI(); }
+        // muat senarai subjek Pustaka (DSKP) sekali sahaja; kemas kini pilihan tanpa menukar pilihan semasa
+        ERPH.api('pustaka.ringkas', {}, { quiet: true }).then(function (rows) {
+          pustakaRingkas = rows || [];
+          var cur = f.subjek.value; f.subjek.innerHTML = subjekHtml(cur); f.subjek.value = cur; subjekUI();
+        }).catch(function () { pustakaRingkas = []; });
+        applyTemplat(); subjekUI();
         f.kelas.addEventListener('change', function () { var t = ERPH_CORE.util.tahunDariKelas(f.kelas.value); if (t && !f.tahun.value) f.tahun.value = t; });
 
         // ---- pustaka standard (DSKP): mata pelajaran -> tahun -> tajuk -> standard
@@ -146,7 +187,7 @@
           var info = {}, subs = [];
           pustakaRingkas.forEach(function (x) { if (!info[x.subjek]) { info[x.subjek] = x; subs.push(x.subjek); } });
           if (!subs.length) { box.innerHTML = '<div class="alert warn" style="margin-top:10px">' + UI.icon('alert') + '<div class="grow">Pustaka DSKP masih kosong. Pentadbir boleh mengimport dalam <b>Tetapan → Pustaka Standard</b>.</div></div>'; return; }
-          var sv = nk(f.subjek.value);
+          var sv = nk(f.subjek.value === '__lain' ? f.subjek_lain.value : f.subjek.value);
           var cur = subs.filter(function (s) { return nk(s) === sv; })[0] || (sv && subs.filter(function (s) { return nk(s).indexOf(sv) === 0 || sv.indexOf(nk(s)) === 0; })[0]) || subs[0];
           var thnList = ['1', '2', '3', '4', '5', '6', 'Prasekolah'];
           box.innerHTML = '<div class="fgrid c3" style="margin-top:10px"><div class="field" style="margin:0"><label>Mata pelajaran</label><select id="pus-sub">' + UI.options(subs, cur) + '</select></div>' +
@@ -180,7 +221,7 @@
             // Tajuk, subjek, tahun & templat diisi daripada pilihan DSKP (hanya jika masih kosong / belum ditetapkan manual)
             var tj = $s('#pus-tjk').value || sel[0].tajuk || ''; if (tj && tj !== '(tanpa tajuk)' && !f.tajuk.value.trim()) f.tajuk.value = tj;
             var pi = info[$s('#pus-sub').value] || {};
-            if (!f.subjek.value.trim()) f.subjek.value = $s('#pus-sub').value;
+            if (!f.subjek.value || (f.subjek.value === '__lain' && !f.subjek_lain.value.trim())) setSubjek($s('#pus-sub').value);
             if (!f.tahun.value && $s('#pus-thn').value) f.tahun.value = $s('#pus-thn').value;
             if (!templatManual && pi.templat) { f.templat.value = pi.templat; setTulisan(pi.templat === 'ARAB' ? 'Arab' : pi.templat === 'JAWI' ? 'Jawi' : 'Rumi'); }
             UI.toast(sel.length + ' standard dimasukkan.', 'ok');
@@ -191,6 +232,8 @@
         UI.on(modal.el, 'click', '[data-save]', function (e, b) {
           if (!f.reportValidity()) return;
           var o = Object.fromEntries(new FormData(f)), hantar = b.dataset.save === 'hantar';
+          if (o.subjek === '__lain') o.subjek = (o.subjek_lain || '').trim().replace(/\s+/g, ' ');
+          delete o.subjek_lain;
           if (current) o.id = current.id; else o.minggu_id = mid;
           UI.run(b, async function () {
             var saved = await ERPH.api('rph.simpan', o); current = saved;
