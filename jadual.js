@@ -108,24 +108,39 @@
       // ---- borang slot
       function slotForm(s) {
         s = s || { hari: '1', masa_mula: '07:30', masa_tamat: '08:30', subjek: '', kelas: '', catatan: '' };
-        var body = '<datalist id="dl-sub">' + S.subjek.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>' +
-          '<datalist id="dl-kel">' + S.kelas.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>' +
+        var body = '<datalist id="dl-kel">' + S.kelas.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>' +
           '<form id="f-slot"><div class="fgrid c3"><div class="field"><label>Hari</label><select name="hari">' + [1, 2, 3, 4, 5, 6].map(function (i) { return '<option value="' + i + '"' + (+s.hari === i ? ' selected' : '') + '>' + UI.HARI[i] + '</option>'; }).join('') + '</select></div>' +
           '<div class="field"><label>Masa mula</label><input type="time" name="masa_mula" value="' + esc(s.masa_mula) + '" required></div>' +
           '<div class="field"><label>Masa tamat</label><input type="time" name="masa_tamat" value="' + esc(s.masa_tamat) + '" required></div>' +
-          '<div class="field full" style="grid-column:1/-1"><label>Subjek</label><input name="subjek" list="dl-sub" value="' + esc(s.subjek) + '" placeholder="cth: Bahasa Melayu" required></div>' +
+          '<div class="field full" style="grid-column:1/-1"><label>Subjek</label><select name="subjek" required>' + UI.subjekOptions(s.subjek, pustakaRingkas, S.subjek) + '</select>' +
+          '<input name="subjek_lain" placeholder="Taip nama subjek" hidden style="margin-top:6px"><div class="hint" id="sub-hint" style="color:var(--amber, #b45309)"></div></div>' +
           '<div class="field" style="grid-column:1/3"><label>Kelas</label><input name="kelas" list="dl-kel" value="' + esc(s.kelas) + '" placeholder="cth: 1 Alamanda"></div>' +
           '<div class="field"><label>Catatan</label><input name="catatan" value="' + esc(s.catatan) + '" maxlength="100"></div></div></form>';
         return body;
       }
+      var pustakaRingkas = null; // senarai subjek Pustaka DSKP (dimuat sekali)
       function openSlot(s) {
         var m = UI.modal({
           title: s ? 'Kemas kini slot' : 'Tambah slot jadual', body: slotForm(s),
           footer: (s ? '<button class="btn danger" data-del type="button" style="margin-right:auto">' + UI.icon('trash') + 'Padam</button>' : '') + '<button class="btn" data-close type="button">Batal</button><button class="btn primary" data-save type="button">Simpan</button>'
         });
+        var f0 = m.el.querySelector('#f-slot'), sub = f0.subjek, subLain = f0.subjek_lain, hint = m.el.querySelector('#sub-hint');
+        function subjekUI() {
+          var v = sub.value, lain = v === '__lain';
+          subLain.hidden = !lain; subLain.required = lain;
+          var ada = lain || !v || (pustakaRingkas || []).some(function (x) { return x.subjek === v; });
+          hint.textContent = (!ada && pustakaRingkas && pustakaRingkas.length) ? 'Subjek ini tiada dalam Pustaka DSKP — standard perlu ditaip sendiri dalam RPH.' : '';
+        }
+        sub.addEventListener('change', function () { subjekUI(); if (sub.value === '__lain') subLain.focus(); });
+        subjekUI();
+        function muatSubjek(rows) { pustakaRingkas = rows || []; var cur = sub.value; sub.innerHTML = UI.subjekOptions(cur, pustakaRingkas, S.subjek); sub.value = cur; subjekUI(); }
+        if (pustakaRingkas) muatSubjek(pustakaRingkas);
+        else ERPH.api('pustaka.ringkas', {}, { quiet: true }).then(muatSubjek).catch(function () { pustakaRingkas = []; });
         UI.on(m.el, 'click', '[data-save]', function (e, b) {
           var f = m.el.querySelector('#f-slot'); if (!f.reportValidity()) return;
           var o = Object.fromEntries(new FormData(f)); if (s) o.id = s.id;
+          if (o.subjek === '__lain') o.subjek = (o.subjek_lain || '').trim().replace(/\s+/g, ' ');
+          delete o.subjek_lain;
           UI.run(b, async function () { await ERPH.api('jadual.simpan', o); m.close(); UI.toast('Slot disimpan.', 'ok'); await load(); }).catch(function () { });
         });
         UI.on(m.el, 'click', '[data-del]', async function (e, b) {
