@@ -12,7 +12,7 @@
 var ERPH_CORE = (function () {
   'use strict';
 
-  var VERSI = '1.1.0';
+  var VERSI = '1.2.0';
 
   var S = { DRAF: 'Draf', HANTAR: 'Dihantar', SAH: 'Disahkan', BETUL: 'Perlu Pembetulan' };
   var JAWATAN = ['Guru Besar', 'GPK1', 'GPK HEM', 'GPK Kokurikulum', 'Guru Biasa', 'Guru Agama'];
@@ -31,7 +31,7 @@ var ERPH_CORE = (function () {
       'status', 'ulasan', 'disemak_oleh', 'tarikh_semak', 'pdf_url', 'dicipta', 'dikemaskini',
       'tajuk', 'aktiviti_pengembangan'],
     PBD: ['id', 'rph_id', 'murid_id', 'tp', 'evidens_url', 'catatan', 'dikemaskini'],
-    Murid: ['id', 'nama', 'kelas', 'aktif'],
+    Murid: ['id', 'nama', 'kelas', 'aktif', 'agama'],
     // Susunan lajur mengikut Sheet DSKP: UID, SUBJEK, TAHUN, SK, SP, TEMA/BIDANG/TERAS, TEMA, TAJUK/KEMAHIRAN/NILAI TERAS, TAJUK
     // (+ bahasa = BM/BI/JAWI/BA/BC/BT daripada tab TRANSLATE, menentukan templat PDF)
     Pustaka: ['id', 'subjek', 'tahun', 'bahasa', 'standard_kandungan', 'standard_pembelajaran', 'bidang', 'tema', 'kemahiran', 'tajuk'],
@@ -128,6 +128,84 @@ var ERPH_CORE = (function () {
     if (s.indexOf('jawi') >= 0 || s.indexOf('quran') >= 0 || s.indexOf('tasmik') >= 0 || s.indexOf('islam') >= 0) return 'JAWI';
     if (/[؀-ۿ]/.test(s)) return 'JAWI'; // nama subjek bertulisan Jawi (cth: ڤنديديقن اسلام, تسميع)
     return 'BM';
+  }
+  /**
+   * Prompt untuk AI percuma pilihan guru (ChatGPT / Gemini / Claude) bagi menulis "Aktiviti PdPc".
+   * Hanya subjek, tahun, tajuk dan standard dihantar — tiada nama murid atau maklumat peribadi.
+   * r = medan RPH; o = { pendekatan, catatan } (pilihan).
+   */
+  function promptAktiviti(r, o) {
+    r = r || {}; o = o || {};
+    var mula = toMin(r.masa_mula), tamat = toMin(r.masa_tamat);
+    var minit = (mula === mula && tamat === tamat && tamat > mula) ? tamat - mula : 0;
+    var templat = r.templat || teka_templat(r.subjek);
+    var bahasa = r.tulisan === 'Arab' ? 'Bahasa Arab (tulisan Arab)'
+      : r.tulisan === 'Jawi' ? 'Bahasa Melayu bertulisan Jawi'
+      : templat === 'BI' ? 'Bahasa Inggeris (English)' : 'Bahasa Melayu';
+    var tahun = str(r.tahun).trim();
+    var tahunTeks = !tahun ? '' : (/^\d$/.test(tahun) ? 'Tahun ' + tahun : tahun);
+    var L = [];
+    function ringkas(v, n) { return str(v).trim().replace(/\s*\n\s*/g, '; ').slice(0, n || 600); }
+    function add(k, v, n) { var t = ringkas(v, n); if (t) L.push('- ' + k + ': ' + t); }
+    L.push('Anda ialah guru berpengalaman dan pakar pedagogi sekolah rendah di Malaysia yang arif dengan DSKP KSSR (Semakan 2017). Bantu saya menulis bahagian "Aktiviti PdPc" bagi Rancangan Pengajaran Harian (RPH).');
+    L.push('');
+    L.push('MAKLUMAT PENGAJARAN');
+    add('Mata pelajaran', r.subjek, 150);
+    add('Tahun / Kelas', tahunTeks, 40);
+    if (minit) L.push('- Tempoh: ' + minit + ' minit (' + r.masa_mula + ' hingga ' + r.masa_tamat + ')');
+    add('Tajuk / Tema', r.tajuk, 300);
+    add('Standard Kandungan', r.standard_kandungan);
+    add('Standard Pembelajaran', r.standard_pembelajaran);
+    add('Objektif Pembelajaran', r.objektif);
+    if (templat === 'BM' || templat === 'BI') add('Kriteria Kejayaan', r.kriteria);
+    add('Pendekatan / kaedah pilihan guru', o.pendekatan, 150);
+    add('Catatan tambahan guru', o.catatan, 400);
+    L.push('');
+    L.push('ARAHAN');
+    var n = 1;
+    function arah(t) { L.push((n++) + '. ' + t); }
+    arah('Tulis aktiviti PdPc dari awal hingga akhir dalam satu aliran: set induksi, aktiviti utama langkah demi langkah, dan penutup / rumusan.');
+    if (minit) arah('Letakkan anggaran minit bagi setiap peringkat; jumlahnya mesti sama dengan tempoh pengajaran (' + minit + ' minit).');
+    arah('Aktiviti mesti terus mencapai Standard Pembelajaran dan objektif di atas, dan murid terlibat secara aktif (bukan guru bercakap sepanjang masa).');
+    arah('Sesuai untuk murid' + (tahunTeks ? ' ' + tahunTeks : '') + ' dan guna bahan yang mudah didapati di bilik darjah (papan putih, kad, buku teks, lembaran kerja).');
+    arah('Bahasa jawapan: ' + bahasa + '.');
+    arah('Gunakan teks biasa sahaja dengan penomboran 1., 2., 3. Jangan guna jadual, tanda ** atau #, atau emoji.');
+    arah('Ringkas dan padat, tidak melebihi 250 patah perkataan supaya muat dalam ruang RPH.');
+    arah('Tulis aktiviti sahaja. Jangan tambah objektif, penilaian, refleksi atau tajuk lain. Jangan reka nama murid atau sekolah.');
+    arah('Jika maklumat tidak lengkap, teruskan dengan andaian yang munasabah tanpa bertanya soalan.');
+    return L.join('\n');
+  }
+  /** Bersihkan jawapan AI daripada tanda markdown supaya kemas dalam RPH/PDF. */
+  function bersihkanAI(t) {
+    var s = String(t === null || t === undefined ? '' : t).replace(/\r\n?/g, '\n');
+    s = s.replace(/```[a-z]*\n?/gi, '');
+    s = s.replace(/\*\*(.+?)\*\*/g, '$1').replace(/__(.+?)__/g, '$1');
+    s = s.replace(/^[ \t]{0,3}#{1,6}[ \t]*/gm, '');
+    s = s.replace(/^[ \t]*[*•▪●][ \t]+/gm, '- ');
+    s = s.replace(/^[ \t]*-{3,}[ \t]*$/gm, '');
+    s = s.replace(/\*(\S[^*\n]*?)\*/g, '$1');
+    s = s.replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
+    s = s.replace(/^aktiviti( pdpc| pdp)?[ \t]*:?[ \t]*\n+/i, ''); // tajuk "Aktiviti PdPc" yang sering ditulis AI di baris pertama
+    return s.trim();
+  }
+  /** Agama murid: 'Islam' | 'Bukan Islam' | '' (belum ditetapkan). Menerima Muslim/Moral/Kristian/Buddha/Hindu/Sikh/Lain dsb. */
+  function normAgama(v) {
+    var s = lc(v);
+    if (!s) return '';
+    if (/^(islam|muslim|muslimah|i)$/.test(s)) return 'Islam';
+    if (/^(-|tiada|tidak diketahui|n\/a)$/.test(s)) return '';
+    return 'Bukan Islam'; // moral, bukan islam, bukan muslim, kristian, buddha, hindu, sikh, lain-lain
+  }
+  /**
+   * Kumpulan murid yang mengikuti subjek: 'Islam' (Pendidikan Islam, Jawi, Quran, Tasmik, Arab ...),
+   * 'Bukan Islam' (Pendidikan Moral) atau '' (semua murid kelas).
+   */
+  function kumpulanSubjek(subjek) {
+    var s = lc(subjek);
+    if (!s) return '';
+    if (s.indexOf('moral') >= 0) return 'Bukan Islam';
+    if (/islam|quran|qur'an|tasmik|tilawah|hafazan|jawi|arab|akidah|ibadah|sirah|\bqaf\b|j-qaf|[؀-ۿ]/.test(s)) return 'Islam';
+    return '';
   }
   /** Lajur "bahasa" dalam Sheet DSKP (tab TRANSLATE) -> templat RPH. BC/BT tiada templat -> BM. */
   var BAHASA_TEMPLAT = { BM: 'BM', BI: 'BI', JAWI: 'JAWI', BA: 'ARAB' };
@@ -303,7 +381,7 @@ var ERPH_CORE = (function () {
       versi: VERSI, hari_ini: ctx.today,
       user: fullGuru(u), tetapan: tet, minggu: ms, minggu_semasa: cur ? cur.id : '',
       guru: gurus.map(pubGuru), kelas: kelas, jawatan: JAWATAN,
-      subjek: tet.senarai_subjek.split('\n').map(clean).filter(Boolean),
+      subjek: tet.senarai_subjek.split('\n').map(function (x) { return clean(x, 120); }).filter(Boolean),
       tertunggak: tertunggakMinggu(store, u)
     };
   };
@@ -694,7 +772,9 @@ var ERPH_CORE = (function () {
       if (!id) id = 'M' + uid('') + i;
       if (dalam[id]) { ralat.push({ baris: i + 1, sebab: 'ID berganda dalam fail: ' + id }); return; }
       dalam[id] = 1;
-      var o = { id: id, nama: nama, kelas: kelas, aktif: 'ya' };
+      // Agama: jika tidak dinyatakan dalam baris, kekalkan nilai sedia ada (import ID/Nama/Kelas tidak memadam agama)
+      var agama = r.agama !== undefined && r.agama !== null ? normAgama(r.agama) : (sedia[id] ? str(sedia[id].agama) : '');
+      var o = { id: id, nama: nama, kelas: kelas, aktif: 'ya', agama: agama };
       if (sedia[id]) { store.put('Murid', 'id', o); kemaskini++; } else { baru.push(o); }
     });
     if (baru.length) store.addMany('Murid', baru);
@@ -714,17 +794,25 @@ var ERPH_CORE = (function () {
     var k = nk(kelas);
     return sortBy(store.all('Murid').filter(function (m) { return m.aktif !== 'tidak' && nk(m.kelas) === k; }), function (m) { return lc(m.nama); });
   }
+  /** Murid dalam kelas yang mengikuti subjek. Murid yang belum ditetapkan agama sentiasa disertakan supaya tiada yang tercicir. */
+  function padanKumpulan(senarai, subjek) {
+    var kump = kumpulanSubjek(subjek);
+    if (!kump) return senarai;
+    return senarai.filter(function (m) { var a = normAgama(m.agama); return !a || a === kump; });
+  }
   A['pbd.senarai'] = function (store, ctx, u, p) {
     var mid = str(p.minggu_id), kelas = p.kelas && p.kelas !== 'semua' ? nk(p.kelas) : '';
     var semuaMinggu = mid === 'semua';
     var rphs = store.all('RPH').filter(function (r) { return r.guru === u.emel; });
     var murid = store.all('Murid').filter(function (m) { return m.aktif !== 'tidak'; });
-    var jumMurid = {}; murid.forEach(function (m) { var k = nk(m.kelas); jumMurid[k] = (jumMurid[k] || 0) + 1; });
-    var ids = indexBy(rphs, 'id'), nilai = {};
-    store.all('PBD').forEach(function (b) { if (ids[b.rph_id] && /^[1-6]$/.test(b.tp)) nilai[b.rph_id] = (nilai[b.rph_id] || 0) + 1; });
+    var murid2kelas = {}; murid.forEach(function (m) { var k = nk(m.kelas); (murid2kelas[k] = murid2kelas[k] || []).push(m); });
+    var ids = indexBy(rphs, 'id'), nilai = {}; // nilai[rph_id][murid_id] = 1 jika TP sah
+    store.all('PBD').forEach(function (b) { if (ids[b.rph_id] && /^[1-6]$/.test(b.tp)) (nilai[b.rph_id] = nilai[b.rph_id] || {})[b.murid_id] = 1; });
     function kira(r) {
-      var jum = jumMurid[nk(r.kelas)] || 0, d = nilai[r.id] || 0;
-      var o = dekorList(store, [r])[0]; o.jumlah_murid = jum; o.dinilai = Math.min(d, jum); o.lengkap = jum > 0 && d >= jum;
+      // Hanya murid dalam kumpulan subjek (cth. murid Islam bagi Pendidikan Islam) dikira
+      var ahli = padanKumpulan(murid2kelas[nk(r.kelas)] || [], r.subjek), jum = ahli.length, nl = nilai[r.id] || {};
+      var d = ahli.filter(function (m) { return nl[m.id]; }).length;
+      var o = dekorList(store, [r])[0]; o.jumlah_murid = jum; o.dinilai = d; o.lengkap = jum > 0 && d >= jum;
       return o;
     }
     var semua = rphs.map(kira), tertunggak = semua.filter(function (r) { return r.tarikh <= ctx.today && !r.lengkap && r.jumlah_murid > 0; }).length;
@@ -748,11 +836,17 @@ var ERPH_CORE = (function () {
     var r = getRph(store, p.rph_id);
     if (!inScope(store, u, r.guru)) throw err('IZIN', 'Tiada kebenaran.');
     var rek = {}; store.all('PBD').forEach(function (b) { if (b.rph_id === r.id) rek[b.murid_id] = b; });
-    var murid = muridKelas(store, r.kelas).map(function (m) {
+    var kelas = muridKelas(store, r.kelas), kump = kumpulanSubjek(r.subjek), semua = !!p.semua;
+    var ahli = semua ? kelas : padanKumpulan(kelas, r.subjek);
+    var murid = ahli.map(function (m) {
       var b = rek[m.id] || {};
-      return { id: m.id, nama: m.nama, tp: b.tp || '', evidens_url: b.evidens_url || '', catatan: b.catatan || '' };
+      return { id: m.id, nama: m.nama, agama: normAgama(m.agama), tp: b.tp || '', evidens_url: b.evidens_url || '', catatan: b.catatan || '' };
     });
-    return { rph: dekorList(store, [r])[0], murid: murid, boleh_isi: r.guru === u.emel, tp_huraian: {} };
+    return {
+      rph: dekorList(store, [r])[0], murid: murid, boleh_isi: r.guru === u.emel, tp_huraian: {},
+      kumpulan: kump, semua: semua, jumlah_kelas: kelas.length,
+      tanpa_agama: kump ? kelas.filter(function (m) { return !normAgama(m.agama); }).length : 0
+    };
   };
   A['pbd.simpan'] = function (store, ctx, u, p) {
     var r = getRph(store, p.rph_id); needOwner(u, r);
@@ -992,6 +1086,6 @@ var ERPH_CORE = (function () {
   return {
     VERSI: VERSI, SCHEMA: SCHEMA, S: S, JAWATAN: JAWATAN, HARI: HARI, TETAPAN_ASAL: TETAPAN_ASAL,
     handle: handle, isWrite: isWrite, actions: Object.keys(A),
-    util: { addDays: addDays, weekday: weekday, normTime: normTime, parseHari: parseHari, tahunDariKelas: tahunDariKelas, teka_templat: teka_templat, templatDariBahasa: templatDariBahasa, tahunPadan: tahunPadan, dn: dn }
+    util: { addDays: addDays, weekday: weekday, normTime: normTime, parseHari: parseHari, tahunDariKelas: tahunDariKelas, teka_templat: teka_templat, templatDariBahasa: templatDariBahasa, tahunPadan: tahunPadan, normAgama: normAgama, kumpulanSubjek: kumpulanSubjek, promptAktiviti: promptAktiviti, bersihkanAI: bersihkanAI, dn: dn }
   };
 })();
