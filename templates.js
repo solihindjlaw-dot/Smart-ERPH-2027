@@ -68,7 +68,7 @@
     var m = /[A-Za-z\u00C0-\u024F\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.exec(s || '');
     return m && /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(m[0]) ? 'rtl' : 'ltr';
   }
-  function jataUrl() { try { return new URL('img/jata.png', location.href).href; } catch (e) { return 'img/jata.png'; } }
+  function jataUrl() { try { return new URL('jata.png', location.href).href; } catch (e) { return 'img/jata.png'; } }
 
   function fmtTarikhMs(iso) {
     var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); if (!m) return '';
