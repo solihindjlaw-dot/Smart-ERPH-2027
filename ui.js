@@ -217,6 +217,25 @@
   U.pluralBil = function (n, s) { return n + ' ' + s; };
   U.todayLocal = function () { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); };
   U.nowLocalIso = function () { var d = new Date(), p = function (n) { return ('0' + n).slice(-2); }; return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + 'T' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()); };
+  /**
+   * Pilihan <option> bagi medan Subjek: nama DSKP (Pustaka) dahulu supaya sentiasa sepadan dengan standard,
+   * kemudian pilihan "Lain-lain (taip sendiri)". Jika Pustaka belum diimport, guna senarai subjek sekolah.
+   * ringkas = hasil 'pustaka.ringkas' (boleh null/kosong), sekolah = senarai subjek Tetapan.
+   */
+  U.subjekOptions = function (selected, ringkas, sekolah) {
+    function nk(s) { return String(s || '').toLowerCase().replace(/\s+/g, ' ').trim(); }
+    var pus = [], pn = {};
+    (ringkas || []).forEach(function (x) { if (!pn[nk(x.subjek)]) { pn[nk(x.subjek)] = 1; pus.push(x.subjek); } });
+    var canon = pus.filter(function (p) { return nk(p) === nk(selected); })[0];
+    if (canon) selected = canon;
+    var lain = pus.length ? [] : (sekolah || []).filter(function (x) { return !pn[nk(x)]; });
+    if (selected && selected !== '__lain' && !canon && lain.map(nk).indexOf(nk(selected)) < 0) lain.unshift(selected);
+    var h = '<option value="">— pilih subjek —</option>';
+    if (pus.length) h += '<optgroup label="Daripada DSKP">' + U.options(pus, selected) + '</optgroup>';
+    if (lain.length) h += '<optgroup label="' + (pus.length ? 'Subjek semasa (tiada dalam DSKP)' : 'Subjek sekolah') + '">' + U.options(lain, selected) + '</optgroup>';
+    return h + '<option value="__lain"' + (selected === '__lain' ? ' selected' : '') + '>✎ Lain-lain (taip sendiri)…</option>';
+  };
+
   U.options = function (list, selected, blank) {
     return (blank !== undefined ? '<option value="">' + esc(blank) + '</option>' : '') + list.map(function (o) {
       var v = typeof o === 'object' ? o.v : o, l = typeof o === 'object' ? o.l : o;
