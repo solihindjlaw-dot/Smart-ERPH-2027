@@ -1,298 +1,332 @@
-/* Halaman: Tetapan (admin sahaja) */
+/* SMART eRPH — lapisan API: mod live (Apps Script + Supabase) & mod demo (localStorage) */
 (function () {
   'use strict';
-  var esc = UI.esc, CU = ERPH_CORE.util;
+  var cfg = window.ERPH_CONFIG || {};
+  var ERPH = window.ERPH = window.ERPH || {};
+  ERPH.pages = ERPH.pages || {};
+  ERPH.isDemo = cfg.MODE !== 'live';
+  var C = ERPH_CORE, CU = C.util;
 
-  ERPH.pages.tetapan = {
-    render: async function (v) {
-      var S = ERPH.S;
-      v.innerHTML = '<div class="page-head"><div><div class="eyebrow">Pentadbiran</div><h1>Tetapan</h1><p>Urus minggu persekolahan, guru &amp; penyelia, pengumuman, murid dan pustaka standard DSKP.</p></div></div>' +
-        '<div class="set-grid">' +
-        '<section class="card" id="c-minggu"></section><section class="card" id="c-guru"></section>' +
-        '<section class="card" id="c-umum"></section><section class="card" id="c-murid"></section>' +
-        '<section class="card" id="c-pustaka"></section><section class="card" id="c-integrasi"></section>' +
-        '<section class="card" id="c-sekolah"></section></div>';
-      var $ = function (id) { return v.querySelector(id); };
-      function fail() { /* ralat sudah dipaparkan oleh UI.run */ }
+  // =====================================================================
+  //  DEMO — pangkalan data dalam localStorage
+  // =====================================================================
+  var DB_KEY = 'erph_demo_db_v1', USER_KEY = 'erph_demo_user_v1';
+  var DEMO_USERS = [
+    { emel: 'admin@demo.erph', nama: 'CIKGU PENTADBIR (DEMO)', jawatan: 'Guru Besar', peranan: 'admin', label: 'Pentadbir (Guru Besar)' },
+    { emel: 'penyelia@demo.erph', nama: 'PN. AMINAH BINTI KARIM (DEMO)', jawatan: 'GPK1', peranan: 'penyelia', label: 'Penyelia (GPK1)' },
+    { emel: 'guru1@demo.erph', nama: 'NUR AISYAH BINTI AHMAD (DEMO)', jawatan: 'Guru Biasa', peranan: 'guru', label: 'Guru — Nur Aisyah' },
+    { emel: 'guru2@demo.erph', nama: 'MOHD RAZAK BIN OSMAN (DEMO)', jawatan: 'Guru Agama', peranan: 'guru', label: 'Guru Agama — Mohd Razak' }
+  ];
+  ERPH.demoUsers = DEMO_USERS;
 
-      // =============================================================== MINGGU
-      (function () {
-        var el = $('#c-minggu'), list = S.minggu.slice().reverse(), edit = null;
-        async function load() { await ERPH.refreshBoot(); list = S.minggu.slice().reverse(); draw(); }
-        function nextDefaults() {
-          var last = S.minggu[S.minggu.length - 1];
-          if (!last) return { no: '1', mula: '', tamat: '' };
-          var mula = CU.addDays(last.tamat, CU.weekday(last.tamat) === 5 ? 3 : 1);
-          return { no: String(+last.no + 1), mula: mula, tamat: CU.addDays(mula, 4) };
-        }
-        function draw() {
-          var d = edit || nextDefaults();
-          el.innerHTML = '<div class="card-h"><h2>Minggu Persekolahan</h2><span class="chip">' + list.length + ' minggu</span></div>' +
-            '<form id="f-mg"><div class="fgrid c3"><div class="field"><label>Minggu</label><input name="no" value="' + esc(d.no) + '" inputmode="numeric" required></div>' +
-            '<div class="field"><label>Mula</label><input type="date" name="mula" value="' + esc(d.mula) + '" required></div><div class="field"><label>Tamat</label><input type="date" name="tamat" value="' + esc(d.tamat) + '" required></div></div>' +
-            '<div class="row" style="justify-content:flex-end">' + (edit ? '<button class="btn" type="button" data-cancel>Batal</button>' : '') + '<button class="btn primary" type="submit">' + (edit ? 'Simpan' : 'Tambah') + '</button></div></form><hr class="sep">' +
-            '<div class="mini-list">' + (list.length ? list.map(function (m) {
-              return '<div class="mini-item hov" data-id="' + esc(m.id) + '"><div data-edit><b>Minggu ' + esc(m.no) + '</b><small>' + esc(UI.fmtRange(m.mula, m.tamat)) + '</small></div><div class="row" style="gap:6px;flex-wrap:nowrap">' +
-                '<button class="chip ' + (m.status === 'Buka' ? 'green' : 'red') + '" data-toggle type="button" title="Klik untuk ' + (m.status === 'Buka' ? 'tutup' : 'buka') + ' minggu" style="cursor:pointer">' + (m.status === 'Buka' ? 'Buka' : 'Tutup') + '</button>' +
-                '<button class="btn sm ghost icon" data-del type="button" aria-label="Padam">' + UI.icon('trash') + '</button></div></div>';
-            }).join('') : '<div class="empty" style="padding:16px">Belum ada minggu. Tambah minggu persekolahan pertama.</div>') + '</div>' +
-            '<div class="hint">Minggu <b>Tutup</b>: guru yang belum melengkapkan RPH akan ditandakan merah dan hanya mereka boleh terus mengisi; guru lain yang sudah menghantar hanya boleh melihat.</div>';
-        }
-        el.addEventListener('submit', function (e) {
-          e.preventDefault();
-          var o = Object.fromEntries(new FormData(e.target)); if (edit) o.id = edit.id;
-          UI.run(e.target.querySelector('button[type=submit]'), async function () { await ERPH.api('minggu.simpan', o); UI.toast('Minggu disimpan.', 'ok'); edit = null; await load(); }).catch(fail);
-        });
-        UI.on(el, 'click', '[data-cancel]', function () { edit = null; draw(); });
-        UI.on(el, 'click', '[data-edit]', function (e, b) { var id = b.closest('[data-id]').dataset.id; edit = list.filter(function (m) { return m.id === id; })[0]; draw(); });
-        UI.on(el, 'click', '[data-toggle]', function (e, b) {
-          var m = list.filter(function (x) { return x.id === b.closest('[data-id]').dataset.id; })[0], st = m.status === 'Buka' ? 'Tutup' : 'Buka';
-          UI.run(b, async function () { await ERPH.api('minggu.status', { id: m.id, status: st }); UI.toast('Minggu ' + m.no + ' ' + (st === 'Tutup' ? 'ditutup.' : 'dibuka semula.'), 'ok'); await load(); }).catch(fail);
-        });
-        UI.on(el, 'click', '[data-del]', async function (e, b) {
-          var m = list.filter(function (x) { return x.id === b.closest('[data-id]').dataset.id; })[0];
-          if (!(await UI.confirm({ title: 'Padam minggu', message: 'Padam Minggu ' + m.no + ' (' + UI.fmtRange(m.mula, m.tamat) + ')?', ok: 'Padam', danger: true }))) return;
-          UI.run(b, async function () { await ERPH.api('minggu.padam', { id: m.id }); UI.toast('Minggu dipadam.', 'ok'); await load(); }).catch(fail);
-        });
-        draw();
-      })();
+  var memDb = null, memUser = null;
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+  function lsDel(k) { try { localStorage.removeItem(k); } catch (e) { /* abaikan */ } }
 
-      // =============================================================== GURU & PENYELIA
-      (function () {
-        var el = $('#c-guru'), list = [];
-        async function load() { list = await ERPH.api('guru.senarai', {}); draw(); }
-        function draw() {
-          var pent = list.filter(function (g) { return (g.peranan === 'admin' || g.peranan === 'penyelia') && g.aktif !== 'tidak'; });
-          el.innerHTML = '<div class="card-h"><h2>Guru &amp; Penyelia</h2><span class="chip">' + list.length + ' guru</span></div>' +
-            '<p class="hint" style="margin:-4px 0 10px">Tetapkan peranan dan penyelia (pentadbir yang menyemak &amp; mengesahkan RPH guru di bawah seliaan).</p>' +
-            '<div class="mini-list" style="max-height:330px">' + list.map(function (g) {
-              return '<div class="guru-row" data-e="' + esc(g.emel) + '" style="' + (g.aktif === 'tidak' ? 'opacity:.55' : '') + '"><div style="min-width:0"><b style="color:var(--navy);font-size:12.5px">' + esc(g.nama) + '</b><div class="small muted" style="overflow:hidden;text-overflow:ellipsis">' + esc(g.emel) + (g.aktif === 'tidak' ? ' · tidak aktif' : '') + '</div></div>' +
-                '<select data-f="peranan">' + UI.options([{ v: 'guru', l: 'Guru' }, { v: 'penyelia', l: 'Penyelia' }, { v: 'admin', l: 'Admin' }], g.peranan) + '</select>' +
-                '<select data-f="penyelia"' + (g.peranan !== 'guru' && g.peranan !== 'penyelia' ? ' disabled' : '') + '>' + UI.options(pent.filter(function (p) { return p.emel !== g.emel; }).map(function (p) { return { v: p.emel, l: p.nama }; }), g.penyelia, '— tiada penyelia —') + '</select></div>';
-            }).join('') + '</div>' +
-            '<hr class="sep"><form id="f-gtambah" class="row" style="flex-wrap:nowrap"><input name="emel" type="email" placeholder="emel guru (pra-daftar)" required><input name="nama" placeholder="Nama (pilihan)"><button class="btn" type="submit">' + UI.icon('plus') + 'Tambah</button></form>' +
-            '<div class="hint">Guru lain akan didaftar secara automatik apabila mereka log masuk buat kali pertama.</div>';
-        }
-        el.addEventListener('change', function (e) {
-          var s = e.target.closest('[data-f]'); if (!s) return;
-          var row = e.target.closest('[data-e]'), o = { emel: row.dataset.e }; o[s.dataset.f] = s.value;
-          UI.run(null, async function () { await ERPH.api('guru.kemaskini', o); UI.toast('Dikemas kini.', 'ok'); await ERPH.refreshBoot(); await load(); }).catch(function () { load(); });
-        });
-        el.addEventListener('submit', function (e) {
-          e.preventDefault();
-          UI.run(e.target.querySelector('button'), async function () { await ERPH.api('guru.tambah', Object.fromEntries(new FormData(e.target))); UI.toast('Guru didaftarkan.', 'ok'); await ERPH.refreshBoot(); await load(); }).catch(fail);
-        });
-        load().catch(fail);
-      })();
+  function demoToday() {
+    var q = new URLSearchParams(location.search).get('hari');
+    return q && /^\d{4}-\d{2}-\d{2}$/.test(q) ? q : UI.todayLocal();
+  }
+  function weekNo(iso) {
+    var y = iso.slice(0, 4), j1 = y + '-01-01';
+    return Math.max(1, Math.floor((CU.dn(iso) - CU.dn(j1) + CU.weekday(j1) - 1) / 7));
+  }
 
-      // =============================================================== PENGUMUMAN
-      (function () {
-        var el = $('#c-umum'), list = [];
-        async function load() { list = await ERPH.api('pengumuman.senarai', { semua: true }); draw(); }
-        function draw() {
-          el.innerHTML = '<div class="card-h"><h2>Pengumuman</h2></div><form id="f-ann"><div class="field"><label>Tajuk</label><input name="tajuk" placeholder="cth: Penghantaran RPH Minggu 46" required maxlength="150"></div>' +
-            '<div class="field"><label>Kandungan</label><textarea name="kandungan" rows="3"></textarea></div><div class="row"><div class="field grow" style="margin:0"><label>Sasaran</label><select name="sasaran">' + UI.options(['Semua', 'Guru', 'Pentadbir'], 'Semua') + '</select></div>' +
-            '<button class="btn primary" type="submit" style="align-self:flex-end">' + UI.icon('megaphone') + 'Siarkan</button></div></form><hr class="sep">' +
-            (list.length ? '<div class="mini-list">' + list.map(function (a) {
-              return '<div class="mini-item"><div><b>' + esc(a.tajuk) + '</b><small>' + esc(a.sasaran) + ' · ' + esc(UI.fmtStamp(a.tarikh)) + '</small></div><button class="btn sm ghost icon" data-del="' + esc(a.id) + '" type="button" aria-label="Padam">' + UI.icon('trash') + '</button></div>';
-            }).join('') + '</div>' : '<div class="empty" style="padding:12px">Tiada pengumuman.</div>');
-        }
-        el.addEventListener('submit', function (e) {
-          e.preventDefault();
-          UI.run(e.target.querySelector('button'), async function () { await ERPH.api('pengumuman.simpan', Object.fromEntries(new FormData(e.target))); UI.toast('Pengumuman disiarkan.', 'ok'); await load(); }).catch(fail);
-        });
-        UI.on(el, 'click', '[data-del]', function (e, b) { UI.run(b, async function () { await ERPH.api('pengumuman.padam', { id: b.dataset.del }); await load(); }).catch(fail); });
-        load().catch(fail);
-      })();
-
-      // =============================================================== MURID
-      (function () {
-        var el = $('#c-murid'), data = { murid: [], kelas: [], jumlah: 0 }, kelas = '', q = '', AGAMA = ['Islam', 'Bukan Islam'];
-        async function load() { data = await ERPH.api('murid.senarai', { kelas: kelas, q: q }); draw(); }
-        function draw() {
-          el.innerHTML = '<div class="card-h"><h2>Pengurusan Murid</h2><span class="chip">' + data.jumlah + ' murid</span></div>' +
-            '<div class="hint" style="margin:-4px 0 10px">Tetapkan <b>Agama</b> supaya senarai PBD guru Pendidikan Islam hanya memaparkan murid Islam dan guru Pendidikan Moral hanya murid Bukan Islam. Murid yang belum ditetapkan dipaparkan dalam kedua-duanya.</div>' +
-            '<form id="f-m1"><div class="row" style="flex-wrap:nowrap"><div class="field grow" style="margin:0"><label>Nama murid</label><input name="nama" required maxlength="150"></div><div class="field" style="margin:0;width:130px"><label>Kelas</label><input name="kelas" list="dl-k" placeholder="1 Bestari" required></div>' +
-            '<div class="field" style="margin:0;width:130px"><label>Agama</label><select name="agama">' + UI.options(AGAMA, '', '— belum —') + '</select></div>' +
-            '<datalist id="dl-k">' + data.kelas.map(function (k) { return '<option value="' + esc(k) + '">'; }).join('') + '</datalist><button class="btn primary" type="submit" style="align-self:flex-end">' + UI.icon('plus') + 'Tambah</button></div></form><hr class="sep">' +
-            '<div class="field"><label>Import pukal (tampal daripada Excel/Google Sheet)</label><textarea id="m-bulk" rows="4" placeholder="ID, Nama, Kelas, Agama&#10;A101, Nur Aisyah binti Ali, 1 Bestari, Islam&#10;A102, Tan Wei Ming, 1 Bestari, Bukan Islam"></textarea><div class="hint">Satu murid setiap baris. Format <b>ID, Nama, Kelas, Agama</b> (pemisah koma/tab). Agama: <b>Islam</b> atau <b>Bukan Islam</b> (pilihan; jika dikosongkan, agama sedia ada kekal). Jika ID sudah wujud, rekod dikemas kini.</div></div>' +
-            '<div class="row" style="margin-bottom:10px"><button class="btn" id="m-imp" type="button">' + UI.icon('upload') + 'Import Pukal</button><label class="btn" style="margin:0;cursor:pointer">' + UI.icon('upload') + 'Daripada fail CSV<input type="file" id="m-file" accept=".csv,.txt,.tsv" hidden></label></div>' +
-            '<div class="row" style="margin-bottom:8px;flex-wrap:nowrap"><select id="m-kelas"><option value="">Semua kelas</option>' + data.kelas.map(function (k) { return '<option value="' + esc(k) + '"' + (k === kelas ? ' selected' : '') + '>' + esc(k) + '</option>'; }).join('') + '</select><input id="m-q" placeholder="Cari nama/ID" value="' + esc(q) + '">' +
-            (kelas ? '<select id="m-agama-semua" style="width:auto"><option value="">Tetapkan agama semua murid kelas…</option><option value="Islam">Semua → Islam</option><option value="Bukan Islam">Semua → Bukan Islam</option></select><button class="btn sm danger" id="m-delk" type="button">Padam kelas</button>' : '') + '</div>' +
-            '<div class="small muted" style="margin-bottom:6px">Islam: <b>' + data.murid.filter(function (m) { return m.agama === 'Islam'; }).length + '</b> · Bukan Islam: <b>' + data.murid.filter(function (m) { return m.agama === 'Bukan Islam'; }).length + '</b> · Belum ditetapkan: <b>' + data.murid.filter(function (m) { return !m.agama; }).length + '</b> (dalam senarai di bawah)</div>' +
-            '<div class="mini-list">' + (data.murid.length ? data.murid.map(function (m) {
-              return '<div class="mini-item"><div><b>' + esc(m.nama) + '</b><small>' + esc(m.kelas) + ' · ' + esc(m.id) + '</small></div><div class="row" style="flex-wrap:nowrap;gap:6px"><select data-agama="' + esc(m.id) + '" style="width:auto;min-width:110px" aria-label="Agama">' + UI.options(AGAMA, m.agama || '', '— belum —') + '</select><button class="btn sm ghost icon" data-del="' + esc(m.id) + '" type="button" aria-label="Padam">' + UI.icon('trash') + '</button></div></div>';
-            }).join('') + (data.jumlah > data.murid.length ? '<div class="hint" style="padding:8px 12px">Dipaparkan ' + data.murid.length + ' pertama — gunakan penapis kelas/carian.</div>' : '') : '<div class="empty" style="padding:14px">Belum ada murid. Tambah satu-satu atau import pukal.</div>') + '</div>';
-        }
-        function parseBulk(text) {
-          var rows = UI.parseDelimited(text);
-          if (rows.length && /^(id|nama|name)$/i.test(rows[0][0])) rows.shift();
-          return rows.map(function (r) {
-            var o = r.length >= 3 ? { id: r[0], nama: r[1], kelas: r[2] } : { id: '', nama: r[0], kelas: r[1] || '' };
-            if (r.length >= 4 && String(r[3]).trim()) o.agama = r[3]; // tiada lajur agama -> agama sedia ada kekal
-            return o;
-          });
-        }
-        async function doImport(text, btn) {
-          var rows = parseBulk(text); if (!rows.length) { UI.toast('Tiada data untuk diimport.', 'err'); return; }
-          UI.run(btn, async function () {
-            var r = await ERPH.api('murid.import', { rows: rows });
-            UI.toast(r.ditambah + ' murid ditambah, ' + r.dikemaskini + ' dikemas kini' + (r.ralat.length ? ', ' + r.ralat.length + ' baris bermasalah' : '') + '.', r.ralat.length ? '' : 'ok');
-            if (r.ralat.length) UI.modal({ title: 'Baris bermasalah', body: '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Baris</th><th>Sebab</th></tr></thead><tbody>' + r.ralat.slice(0, 40).map(function (x) { return '<tr><td>' + x.baris + '</td><td>' + esc(x.sebab) + '</td></tr>'; }).join('') + '</tbody></table></div>' });
-            await load(); await ERPH.refreshBoot();
-          }).catch(fail);
-        }
-        el.addEventListener('submit', function (e) {
-          e.preventDefault(); var o = Object.fromEntries(new FormData(e.target));
-          UI.run(e.target.querySelector('button'), async function () { await ERPH.api('murid.import', { rows: [{ id: '', nama: o.nama, kelas: o.kelas, agama: o.agama || '' }] }); UI.toast('Murid ditambah.', 'ok'); await load(); await ERPH.refreshBoot(); }).catch(fail);
-        });
-        UI.on(el, 'click', '#m-imp', function (e, b) { doImport(el.querySelector('#m-bulk').value, b); });
-        el.addEventListener('change', async function (e) {
-          if (e.target.id === 'm-file' && e.target.files[0]) { doImport(await e.target.files[0].text(), el.querySelector('#m-imp')); e.target.value = ''; }
-          if (e.target.id === 'm-kelas') { kelas = e.target.value; load(); }
-          if (e.target.dataset && e.target.dataset.agama) { // tukar agama seorang murid
-            var m = data.murid.filter(function (x) { return x.id === e.target.dataset.agama; })[0]; if (!m) return;
-            var val = e.target.value;
-            ERPH.api('murid.import', { rows: [{ id: m.id, nama: m.nama, kelas: m.kelas, agama: val }] }).then(function () { m.agama = val; UI.toast('Agama dikemas kini.', 'ok'); draw(); }).catch(fail);
-          }
-          if (e.target.id === 'm-agama-semua' && e.target.value) { // tetapkan agama semua murid dalam kelas ditapis
-            var val2 = e.target.value, n = data.murid.length; e.target.value = '';
-            UI.confirm({ title: 'Tetapkan agama', message: 'Tetapkan ' + n + ' murid kelas "' + kelas + '" sebagai ' + val2 + '? Anda boleh mengubah murid tertentu selepas ini.', ok: 'Tetapkan' }).then(function (ya) {
-              if (!ya) return;
-              return ERPH.api('murid.import', { rows: data.murid.map(function (x) { return { id: x.id, nama: x.nama, kelas: x.kelas, agama: val2 }; }) }).then(function () { UI.toast('Agama ' + n + ' murid dikemas kini.', 'ok'); return load(); });
-            }).catch(fail);
-          }
-        });
-        el.addEventListener('input', UI.debounce(function (e) { if (e.target.id === 'm-q') { q = e.target.value; load().then(function () { var i = el.querySelector('#m-q'); i.focus(); i.setSelectionRange(q.length, q.length); }); } }, 350));
-        UI.on(el, 'click', '[data-del]', function (e, b) { UI.run(b, async function () { await ERPH.api('murid.padam', { id: b.dataset.del }); await load(); await ERPH.refreshBoot(); }).catch(fail); });
-        UI.on(el, 'click', '#m-delk', async function (e, b) {
-          if (!(await UI.confirm({ title: 'Padam kelas', message: 'Padam SEMUA murid dalam kelas "' + kelas + '"? Rekod PBD sedia ada tidak dipadam tetapi tidak lagi dipaparkan.', ok: 'Padam kelas', danger: true }))) return;
-          UI.run(b, async function () { var r = await ERPH.api('murid.padam', { kelas: kelas }); UI.toast(r.dipadam + ' murid dipadam.', 'ok'); kelas = ''; await load(); await ERPH.refreshBoot(); }).catch(fail);
-        });
-        load().catch(fail);
-      })();
-
-      // =============================================================== PUSTAKA STANDARD
-      (function () {
-        var el = $('#c-pustaka'), ring = [], rows = [], fs = { subjek: '', tahun: '' };
-        async function load() {
-          ring = await ERPH.api('pustaka.ringkas', {});
-          var subs = Array.from(new Set(ring.map(function (x) { return x.subjek; })));
-          if (!fs.subjek || subs.indexOf(fs.subjek) < 0) fs.subjek = subs[0] || '';
-          rows = fs.subjek ? await ERPH.api('pustaka.cari', { subjek: fs.subjek, tahun: fs.tahun }, { quiet: true }) : [];
-          draw(subs);
-        }
-        function draw(subs) {
-          var total = ring.reduce(function (a, x) { return a + x.bilangan; }, 0);
-          el.innerHTML = '<div class="card-h"><h2>Pustaka Standard (DSKP)</h2><span class="chip">' + total + ' standard · ' + subs.length + ' subjek</span></div>' +
-            (ERPH.isDemo ? '' : '<div class="hint" style="margin:-4px 0 10px">Import DSKP penuh daripada Google Sheet: gunakan kad <b>Integrasi</b> di sebelah (pilih subjek yang diajar di sekolah).</div>') +
-            '<form id="f-p"><div class="fgrid"><div class="field"><label>Mata pelajaran</label><input name="subjek" list="dl-ps" value="' + esc(fs.subjek) + '" required><datalist id="dl-ps">' + subs.map(function (s) { return '<option value="' + esc(s) + '">'; }).join('') + '</datalist></div>' +
-            '<div class="field"><label>Tahun</label><select name="tahun">' + UI.options(['1', '2', '3', '4', '5', '6', 'PRA SEKOLAH', 'Semua'], fs.tahun || '1') + '</select></div>' +
-            '<div class="field full"><label>Tajuk</label><input name="tajuk" maxlength="300"></div>' +
-            '<div class="field"><label>Standard Kandungan</label><textarea name="standard_kandungan" rows="3"></textarea></div><div class="field"><label>Standard Pembelajaran</label><textarea name="standard_pembelajaran" rows="3"></textarea></div></div>' +
-            '<button class="btn primary" type="submit" style="width:100%">Tambah Standard</button></form><hr class="sep">' +
-            '<div class="field"><label>Import pukal (tampal baris daripada Sheet DSKP)</label><textarea id="p-bulk" rows="4" placeholder="UID[TAB]SUBJEK[TAB]TAHUN[TAB]SK[TAB]SP[TAB]TEMA/BIDANG/TERAS[TAB]TEMA[TAB]TAJUK/KEMAHIRAN[TAB]TAJUK"></textarea><div class="hint">Susunan lajur sama seperti Sheet DSKP (A–I). Maksimum 2000 baris sekali. Untuk DSKP penuh gunakan import Google Sheet.</div></div>' +
-            '<div class="row" style="margin-bottom:10px"><button class="btn" id="p-imp" type="button">' + UI.icon('upload') + 'Import Pustaka</button><label class="btn" style="margin:0;cursor:pointer">' + UI.icon('upload') + 'Daripada fail CSV<input type="file" id="p-file" accept=".csv,.txt,.tsv" hidden></label></div>' +
-            '<div class="row" style="margin-bottom:8px;flex-wrap:nowrap"><select id="p-sub">' + UI.options(subs, fs.subjek) + '</select><select id="p-thn" style="width:130px">' + UI.options(['1', '2', '3', '4', '5', '6', 'PRA SEKOLAH'], fs.tahun, 'Semua tahun') + '</select></div>' +
-            '<div class="mini-list" style="max-height:300px">' + (rows.length ? rows.map(function (r) {
-              return '<div class="mini-item"><div style="min-width:0"><b>' + esc((r.tajuk || '').slice(0, 70)) + '</b> <span class="small">Thn ' + esc(r.tahun) + '</span><small>' + esc((r.standard_pembelajaran || r.standard_kandungan).slice(0, 100)) + '</small></div><button class="btn sm ghost icon" data-del="' + esc(r.id) + '" type="button" aria-label="Padam">' + UI.icon('trash') + '</button></div>';
-            }).join('') : '<div class="empty" style="padding:14px">Tiada standard. Import DSKP atau tambah secara manual.</div>') + '</div>';
-        }
-        // Susunan lajur Sheet DSKP: UID, SUBJEK, TAHUN, SK, SP, TEMA/BIDANG/TERAS, TEMA, TAJUK/KEMAHIRAN/NILAI TERAS, TAJUK
-        function parseBulk(text) {
-          var r = UI.parseDelimited(text);
-          if (r.length && /^(uid|id)$/i.test((r[0][0] || '').trim())) r.shift();
-          return r.map(function (c) { return { subjek: c[1], tahun: c[2], standard_kandungan: c[3], standard_pembelajaran: c[4], bidang: c[5], tema: c[6], kemahiran: c[7], tajuk: c[8] }; });
-        }
-        async function doImport(text, btn) {
-          var rs = parseBulk(text); if (!rs.length) { UI.toast('Tiada data untuk diimport.', 'err'); return; }
-          UI.run(btn, async function () {
-            var r = await ERPH.api('pustaka.import', { rows: rs });
-            UI.toast(r.ditambah + ' standard ditambah, ' + r.dikemaskini + ' dikemas kini' + (r.ralat.length ? ', ' + r.ralat.length + ' bermasalah' : '') + '.', r.ralat.length ? '' : 'ok'); await load();
-          }).catch(fail);
-        }
-        el.addEventListener('submit', function (e) {
-          e.preventDefault(); var o = Object.fromEntries(new FormData(e.target)); fs.subjek = o.subjek; fs.tahun = o.tahun === 'Semua' ? '' : o.tahun;
-          UI.run(e.target.querySelector('button'), async function () { await ERPH.api('pustaka.tambah', o); UI.toast('Standard ditambah.', 'ok'); await load(); }).catch(fail);
-        });
-        UI.on(el, 'click', '#p-imp', function (e, b) { doImport(el.querySelector('#p-bulk').value, b); });
-        UI.on(el, 'click', '[data-del]', function (e, b) { UI.run(b, async function () { await ERPH.api('pustaka.padam', { id: b.dataset.del }); await load(); }).catch(fail); });
-        el.addEventListener('change', async function (e) {
-          if (e.target.id === 'p-file' && e.target.files[0]) { doImport(await e.target.files[0].text(), el.querySelector('#p-imp')); e.target.value = ''; }
-          if (e.target.id === 'p-sub') { fs.subjek = e.target.value; load(); }
-          if (e.target.id === 'p-thn') { fs.tahun = e.target.value; load(); }
-        });
-        ERPH.reloadPustaka = function () { return load(); };
-        load().catch(fail);
-      })();
-      // =============================================================== INTEGRASI
-      (function () {
-        var el = $('#c-integrasi'), info = null, dskp = { id: '', tab: 'DSKP', senarai: null, pilih: {} };
-        // Subjek lazim sekolah kebangsaan dipilih awal (BM/BI/JAWI/BA); admin boleh ubah.
-        var LUPA = /SJK|BERCANTUM|PPKI|SUAIAN|PENDENGARAN|PENGLIHATAN|IBAN|KADAZAN|SEMAI|TAMIL|CUTI|PROGRAM|TIADA|GPM|KAIMAL|TRANSISI|KEMANUSIAAN|FIZIKAL|KETRAMPILAN|PSSAS|ASAS 3M|DLP|^PRA |PRA SEKOLAH|PRA PPKI|PEND\.|PEMULIHAN KHAS MT/i;
-        function lazim(x) { return (x.bahasa === 'BM' || x.bahasa === 'BI' || x.bahasa === 'JAWI' || x.bahasa === 'BA' || !x.bahasa) && !LUPA.test(x.subjek); }
-        function dskpSenaraiHtml() {
-          if (!dskp.senarai) return '';
-          var tot = 0; dskp.senarai.forEach(function (x) { if (dskp.pilih[x.subjek]) tot += x.bilangan; });
-          return '<div class="stdlist" style="max-height:260px;margin-top:10px">' + dskp.senarai.map(function (x) {
-            return '<label><input type="checkbox" data-sj="' + esc(x.subjek) + '"' + (dskp.pilih[x.subjek] ? ' checked' : '') + '><span><b>' + esc(x.subjek) + '</b> <small>' + x.bilangan + ' standard · ' + esc(x.bahasa || '—') + ' → templat ' + esc(x.templat) + '</small></span></label>';
-          }).join('') + '</div><div class="row between" style="margin-top:8px"><span class="hint">' + tot + ' standard dipilih' + (tot > 20000 ? ' — banyak; pilih subjek yang diperlukan sahaja' : '') + '</span>' +
-            '<button class="btn teal" id="d-go" type="button">' + UI.icon('upload') + 'Import yang dipilih</button></div>';
-        }
-        function draw() {
-          el.innerHTML = '<div class="card-h"><h2>Integrasi Google Drive &amp; Sheets</h2>' + (ERPH.isDemo ? '<span class="chip amber">Demo</span>' : '<span class="chip green">Live</span>') + '</div>' +
-            '<div class="tree">Struktur folder automatik\n' + esc('SMART eRPH ' + S.tetapan.nama_sekolah.toUpperCase()) + '\n  └─ NAMA GURU\n       ├─ Minggu 1\n       └─ Minggu 2</div>' +
-            '<p class="hint" style="margin:10px 0">Setiap RPH yang dihantar akan disimpan sebagai PDF ke folder guru dan minggu berkenaan. Pangkalan data utama ialah Google Sheets (tab Guru, RPH, PBD, Murid, Pustaka…).</p>' +
-            '<button class="btn primary" id="i-sync" type="button" style="width:100%">' + UI.icon('refresh') + 'Segerakkan Semua ke Google Sheets</button>' +
-            (info ? '<div class="alert ok" style="margin-top:12px">' + UI.icon('check') + '<div class="grow"><b>Struktur disemak</b>' + info.folder_guru + ' folder guru sedia.' +
-              (info.sheet_url ? '<br><a href="' + esc(info.sheet_url) + '" target="_blank" rel="noopener">Buka Google Sheet</a> · <a href="' + esc(info.folder_url) + '" target="_blank" rel="noopener">Buka folder Drive</a>' : '<br>Mod demo: tiada Drive/Sheet sebenar.') +
-              '<br><span class="small">' + Object.keys(info.kiraan).map(function (k) { return k + ': ' + info.kiraan[k]; }).join(' · ') + '</span></div></div>' : '') +
-            (!ERPH.isDemo ? '<hr class="sep"><div class="field"><label>Import DSKP daripada Google Sheet</label><div class="row" style="flex-wrap:nowrap"><input id="d-id" placeholder="ID Sheet DSKP atau pautan penuh" value="' + esc(dskp.id) + '"><input id="d-tab" placeholder="Tab" value="' + esc(dskp.tab) + '" style="width:90px"></div>' +
-              '<div class="hint">Lajur Sheet DSKP: UID, SUBJEK, TAHUN, SK, SP, TEMA/BIDANG/TERAS, TEMA, TAJUK/KEMAHIRAN, TAJUK. Tab <b>TRANSLATE</b> (subjek → BM/BI/JAWI/BA) menentukan templat RPH.</div></div>' +
-              '<button class="btn" id="d-cek" type="button">' + UI.icon('search') + 'Semak subjek dalam Sheet</button>' + dskpSenaraiHtml() : '');
-        }
-        UI.on(el, 'click', '#i-sync', function (e, b) { UI.run(b, async function () { info = await ERPH.api('sistem.segerak', {}); UI.toast('Struktur disemak dan disegerakkan.', 'ok'); draw(); }).catch(fail); });
-        function sheetId(v) { var m = /\/d\/([a-zA-Z0-9_-]+)/.exec(v); return m ? m[1] : v.trim(); }
-        UI.on(el, 'click', '#d-cek', function (e, b) {
-          var id = sheetId(el.querySelector('#d-id').value), tab = el.querySelector('#d-tab').value.trim() || 'DSKP';
-          if (!id) { UI.toast('Masukkan ID atau pautan Sheet DSKP.', 'err'); return; }
-          dskp.id = id; dskp.tab = tab;
-          UI.run(b, async function () {
-            var r = await ERPH.api('pustaka.importDskp', { id: id, tab: tab, senarai: true });
-            dskp.senarai = r.senarai; dskp.pilih = {}; r.senarai.forEach(function (x) { if (lazim(x)) dskp.pilih[x.subjek] = 1; });
-            draw();
-          }).catch(fail);
-        });
-        el.addEventListener('change', function (e) {
-          var c = e.target.closest('[data-sj]'); if (!c) return;
-          if (c.checked) dskp.pilih[c.dataset.sj] = 1; else delete dskp.pilih[c.dataset.sj];
-          draw();
-        });
-        UI.on(el, 'click', '#d-go', function (e, b) {
-          var sj = Object.keys(dskp.pilih);
-          if (!sj.length) { UI.toast('Pilih sekurang-kurangnya satu subjek.', 'err'); return; }
-          UI.run(b, async function () {
-            var r = await ERPH.api('pustaka.importDskp', { id: dskp.id, tab: dskp.tab, subjek: sj });
-            UI.toast('DSKP: ' + r.ditambah + ' standard diimport (' + r.diganti + ' lama diganti).', 'ok');
-            if (ERPH.reloadPustaka) ERPH.reloadPustaka();
-          }).catch(fail);
-        });
-        draw();
-      })();
-
-      // =============================================================== SEKOLAH
-      (function () {
-        var el = $('#c-sekolah');
-        el.innerHTML = '<div class="card-h"><h2>Tetapan Sekolah</h2></div><form id="f-sk"><div class="field"><label>Nama sekolah</label><input name="nama_sekolah" value="' + esc(S.tetapan.nama_sekolah) + '" required maxlength="120"></div>' +
-          '<div class="field"><label>Moto / slogan</label><input name="moto" value="' + esc(S.tetapan.moto) + '" maxlength="160"></div>' +
-          '<div class="field"><label>Simpan PDF ke Drive secara automatik semasa RPH dihantar</label><select name="auto_drive">' + UI.options([{ v: 'ya', l: 'Ya' }, { v: 'tidak', l: 'Tidak' }], S.tetapan.auto_drive) + '</select></div>' +
-          '<div class="field"><label>Senarai subjek (satu setiap baris)</label><textarea name="senarai_subjek" rows="6">' + esc(S.tetapan.senarai_subjek) + '</textarea><div class="hint">Cadangan yang muncul dalam Jadual Waktu &amp; RPH. Guru masih boleh menaip subjek lain.</div></div>' +
-          '<button class="btn primary" type="submit">Simpan Tetapan</button></form>';
-        el.addEventListener('submit', function (e) {
-          e.preventDefault();
-          UI.run(e.target.querySelector('button'), async function () { await ERPH.api('tetapan.simpan', Object.fromEntries(new FormData(e.target))); await ERPH.refreshBoot(); UI.toast('Tetapan sekolah disimpan.', 'ok'); }).catch(fail);
-        });
-      })();
+  function seed() {
+    var today = demoToday(), mon = CU.addDays(today, -(CU.weekday(today) - 1)), i;
+    var db = {};
+    Object.keys(C.SCHEMA).forEach(function (t) { db[t] = []; });
+    // Minggu
+    for (i = 7; i >= 0; i--) {
+      var mula = CU.addDays(mon, -7 * i);
+      db.Minggu.push({ id: 'w' + i, no: weekNo(mula), mula: mula, tamat: CU.addDays(mula, 4), status: i >= 2 ? 'Tutup' : 'Buka' });
     }
+    var wNow = 'w0', wPrev = 'w1', tNow = mon, tPrev = CU.addDays(mon, -7), tOld = CU.addDays(mon, -14);
+    var joined = tOld + 'T08:00:00';
+    // Guru
+    DEMO_USERS.forEach(function (d) {
+      db.Guru.push({ emel: d.emel, nama: d.nama, telefon: '', jawatan: d.jawatan, peranan: d.peranan,
+        penyelia: d.peranan === 'guru' ? 'penyelia@demo.erph' : '', subjek_diajar: '', kelas_diajar: '', gambar_url: '', aktif: 'ya', dicipta: joined });
+    });
+    db.Guru.push({ emel: 'guru3@demo.erph', nama: 'SITI HAJAR BINTI ALI (DEMO)', telefon: '012-3456789', jawatan: 'Guru Biasa', peranan: 'guru', penyelia: '',
+      subjek_diajar: 'Matematik, Sains', kelas_diajar: '2 Cekal', gambar_url: '', aktif: 'ya', dicipta: joined });
+    db.Guru.forEach(function (g) {
+      if (g.emel === 'guru1@demo.erph') { g.subjek_diajar = 'Bahasa Melayu, Pendidikan Moral'; g.kelas_diajar = '1 Alamanda, 1 Bestari'; g.telefon = '011-2233445'; }
+      if (g.emel === 'guru2@demo.erph') { g.subjek_diajar = 'Pendidikan Islam, Bahasa Arab'; g.kelas_diajar = '2 Cekal'; }
+      if (g.emel === 'admin@demo.erph') { g.subjek_diajar = 'Pendidikan Moral'; g.kelas_diajar = '1 Alamanda'; }
+    });
+    // Murid
+    // Dua murid setiap kelas beragama bukan Islam (mengikuti Pendidikan Moral); selebihnya Islam (Pendidikan Islam)
+    var nama = ['Ahmad Danish', 'Aina Sofea', 'Haziq Iskandar', 'Tan Mei Ling', 'Muhammad Firdaus', 'Siti Nurin', 'Kumar a/l Raju', 'Alisha Qistina'];
+    var bukanIslam = { 3: 1, 6: 1 };
+    [['1 Alamanda', 'A'], ['1 Bestari', 'B'], ['2 Cekal', 'C']].forEach(function (k, ki) {
+      nama.forEach(function (n, j) {
+        var bi = !!bukanIslam[j];
+        db.Murid.push({ id: k[1] + (100 + j), nama: bi ? n : n + ' ' + (ki === 0 ? 'bin Ali' : ki === 1 ? 'bin Hassan' : 'bin Yusof'), kelas: k[0], aktif: 'ya', agama: bi ? 'Bukan Islam' : 'Islam' });
+      });
+    });
+    // Pustaka (petikan kecil daripada Sheet DSKP — DSKP penuh diimport daripada Google Sheet dalam mod live)
+    function pus(s, t, bahasa, tajuk, sk, sp) { db.Pustaka.push({ id: 'p' + db.Pustaka.length, subjek: s, tahun: t, bahasa: bahasa, standard_kandungan: sk, standard_pembelajaran: sp, bidang: '', tema: '', kemahiran: '', tajuk: tajuk }); }
+    pus('BAHASA MELAYU', '1', 'BM', '1. Keluargaku Sayang', '1.1 Mendengar dan memberikan respons', '1.1.1 Mengajuk, dan menyebut perkataan, frasa dan ayat yang mengandungi pelbagai bunyi; i) Vokal');
+    pus('BAHASA MELAYU', '1', 'BM', '1. Keluargaku Sayang', '1.1 Mendengar dan memberikan respons', '1.1.1 Mengajuk, dan menyebut perkataan, frasa dan ayat yang mengandungi pelbagai bunyi; ii) Konsonan');
+    pus('BAHASA MELAYU', '1', 'BM', '1. Keluargaku Sayang', '1.2 Mendengar, mengecam dan memahami maklumat', '1.2.1 Mendengar dan mengecam perkataan dan frasa yang disebut.');
+    pus('PENDIDIKAN MORAL', '1', 'BM', 'Pegangan Hidup Saya', '1. Agama atau Kepercayaan Saya', '1.1 Menyatakan agama atau kepercayaan diri.');
+    pus('PENDIDIKAN MORAL', '1', 'BM', 'Pegangan Hidup Saya', '1. Agama atau Kepercayaan Saya', '1.2 Menghuraikan kepentingan mempunyai agama atau kepercayaan.');
+    pus('MATEMATIK', '1', 'BM', '1.0 NOMBOR BULAT HINGGA 100', '1.1 Kuantiti secara intuitif.', '1.1.1 Menyatakan kuantiti melalui perbandingan.');
+    pus('MATEMATIK', '1', 'BM', '1.0 NOMBOR BULAT HINGGA 100', '1.2 Nilai Nombor.', '1.2.1 Menamakan nombor hingga 100 : (i) Membilang objek dalam kumpulan.');
+    pus('ENGLISH', '1', 'BI', 'Phonics', '1.1 Recognise and reproduce target language sounds', '1.1.1 Recognise and reproduce with support a limited range of high frequency target language phonemes');
+    pus('ENGLISH', '1', 'BI', 'Friends', '1.2 Understand meaning in a variety of familiar contexts', '1.2.1 Understand with support the main idea of very simple phrases and sentences');
+    pus('\u06a4\u0646\u062f\u064a\u062f\u064a\u0642\u0646 \u0627\u0633\u0644\u0627\u0645', '2', 'JAWI', '\u0633\u0648\u0631\u0647 \u0627\u0644\u0641\u0627\u062a\u062d\u0629  7 - 1', '\u0645\u0645\u0628\u0627\u0686 \u0633\u0648\u0631\u0647 \u062f\u06a0\u0646 \u0628\u062a\u0648\u0644 \u062f\u0627\u0646 \u0641\u0635\u064a\u062d', '\u0645\u0645\u0628\u0627\u0686 \u0633\u0648\u0631\u0647 \u062f\u06a0\u0646 \u0628\u062a\u0648\u0644 \u062f\u0627\u0646 \u0628\u0631\u062a\u062c\u0648\u064a\u062f');
+    pus('\u0627\u0644\u0644\u063a\u0629 \u0627\u0644\u0639\u0631\u0628\u064a\u0629', '2', 'BA', '\u0645\u0647\u0627\u0631\u0629 \u0627\u0644\u0627\u0633\u062a\u0645\u0627\u0639 \u0648\u0627\u0644\u0643\u0644\u0627\u0645', '1.1  \u0627\u0644\u0627\u0633\u062a\u0645\u0627\u0639 \u0625\u0644\u0649 \u0623\u0635\u0648\u0627\u062a \u0627\u0644\u062d\u0631\u0648\u0641 \u0627\u0644\u0647\u062c\u0627\u0626\u064a\u0629', '1.1.1  \u0627\u0644\u0642\u062f\u0631\u0629 \u0639\u0644\u0649 \u0645\u062d\u0627\u0643\u0627\u0629  \u0623\u0635\u0648\u0627\u062a \u0627\u0644\u062d\u0631\u0648\u0641 \u0627\u0644\u0645\u0633\u0645\u0648\u0639\u0629 \u0648\u062a\u0631\u062f\u064a\u062f\u0647\u0627 \u0648\u0646\u0637\u0642\u0647\u0627');    // Jadual
+    function slot(g, hari, a, b, sub, kelas) { db.Jadual.push({ id: 'j' + db.Jadual.length, guru: g, hari: String(hari), masa_mula: a, masa_tamat: b, subjek: sub, tahun: CU.tahunDariKelas(kelas), kelas: kelas, catatan: '' }); }
+    slot('admin@demo.erph', 1, '07:30', '08:30', 'Pendidikan Moral', '1 Alamanda'); slot('admin@demo.erph', 3, '09:00', '10:00', 'Pendidikan Moral', '1 Alamanda');
+    slot('guru1@demo.erph', 1, '07:30', '08:30', 'Bahasa Melayu', '1 Alamanda'); slot('guru1@demo.erph', 1, '09:00', '10:00', 'Bahasa Melayu', '1 Bestari');
+    slot('guru1@demo.erph', 2, '07:30', '08:30', 'Pendidikan Moral', '1 Bestari'); slot('guru1@demo.erph', 3, '08:30', '09:30', 'Bahasa Melayu', '1 Alamanda');
+    slot('guru1@demo.erph', 4, '10:30', '11:30', 'Bahasa Melayu', '1 Bestari'); slot('guru1@demo.erph', 5, '07:30', '08:30', 'Bahasa Melayu', '1 Alamanda');
+    slot('guru2@demo.erph', 1, '08:30', '09:30', 'Pendidikan Islam', '2 Cekal'); slot('guru2@demo.erph', 2, '09:30', '10:30', 'Bahasa Arab', '2 Cekal');
+    slot('guru2@demo.erph', 4, '08:30', '09:30', 'Pendidikan Islam', '2 Cekal');
+    // RPH
+    function rph(g, w, tarikh, a, b, sub, kelas, status, ulasan, isi) {
+      var t = CU.teka_templat(sub);
+      db.RPH.push({
+        id: 'r' + db.RPH.length, minggu_id: w, guru: g, tarikh: tarikh, masa_mula: a, masa_tamat: b, subjek: sub, tahun: CU.tahunDariKelas(kelas), kelas: kelas,
+        tulisan: t === 'ARAB' ? 'Arab' : t === 'JAWI' ? 'Jawi' : 'Rumi', templat: t,
+        tajuk: isi && isi.tj ? isi.tj : '', aktiviti_pengembangan: '',
+        standard_kandungan: isi ? isi.sk : '', standard_pembelajaran: isi ? isi.sp : '', objektif: isi ? isi.ob : '', kriteria: isi ? isi.kr : '', aktiviti: isi ? isi.ak : '',
+        refleksi: isi && isi.rf ? isi.rf : '', status: status, ulasan: ulasan || '', disemak_oleh: ulasan ? 'PN. AMINAH BINTI KARIM (DEMO)' : '',
+        tarikh_semak: ulasan ? tarikh + 'T15:00:00' : '', pdf_url: '', dicipta: tarikh + 'T07:00:00', dikemaskini: tarikh + 'T07:00:00'
+      });
+    }
+    var pm = {
+      tj: 'Pegangan Hidup Saya',
+      sk: '1. Agama atau Kepercayaan Saya', sp: '1.1 Menyatakan agama atau kepercayaan diri.\n1.2 Menghuraikan kepentingan mempunyai agama atau kepercayaan.',
+      ob: 'Pada akhir pembelajaran, murid dapat:\n1. Menyatakan 3 ciri murid yang rajin.\n2. Menceritakan satu kebaikan bersikap rajin.',
+      kr: 'Murid dapat menyatakan sekurang-kurangnya 3 ciri bersikap rajin.',
+      ak: '1. Set induksi: Menonton video pendek tentang semut yang rajin.\n2. Murid berbincang dalam kumpulan dan menyenaraikan ciri murid rajin.\n3. Setiap kumpulan membentangkan hasil.\n4. Penutup: Nyanyian lagu "Rajin Itu Indah".'
+    };
+    var bm = {
+      tj: '1. Keluargaku Sayang',
+      sk: '1.1 Mendengar dan memberikan respons', sp: '1.1.1 Mengajuk, dan menyebut perkataan, frasa dan ayat yang mengandungi pelbagai bunyi; i) Vokal',
+      ob: 'Murid dapat mengujarkan bunyi vokal dengan betul.', kr: 'Murid dapat menyebut 5 vokal dengan sebutan yang betul.',
+      ak: '1. Guru menyebut vokal a, e, i, o, u.\n2. Murid mengulang sebutan secara berkumpulan dan individu.\n3. Permainan kad bunyi.', rf: 'Sebahagian murid masih keliru bunyi e dan o. Ulang pada sesi akan datang.'
+    };
+    rph('admin@demo.erph', wNow, tNow, '07:30', '08:30', 'Pendidikan Moral', '1 Alamanda', 'Draf', '', { sk: pm.sk, sp: pm.sp, ob: '', kr: '', ak: '' });
+    rph('guru1@demo.erph', wNow, tNow, '07:30', '08:30', 'Bahasa Melayu', '1 Alamanda', 'Dihantar', '', bm);
+    rph('guru1@demo.erph', wNow, CU.addDays(tNow, 1), '07:30', '08:30', 'Pendidikan Moral', '1 Bestari', 'Dihantar', '', pm);
+    rph('guru1@demo.erph', wNow, CU.addDays(tNow, 2), '08:30', '09:30', 'Bahasa Melayu', '1 Alamanda', 'Draf', '', { sk: bm.sk, sp: bm.sp, ob: '', kr: '', ak: '' });
+    rph('guru2@demo.erph', wNow, tNow, '08:30', '09:30', 'Pendidikan Islam', '2 Cekal', 'Dihantar', '', { sk: '[Contoh] 1.1 Al-Quran', sp: '[Contoh] 1.1.1 Membaca surah pilihan.', ob: 'Murid dapat membaca Surah Al-Fatihah dengan tajwid.', kr: 'Membaca 7 ayat dengan betul.', ak: '1. Talaqqi.\n2. Murid membaca berpasangan.\n3. Tasmik individu.' });
+    rph('guru1@demo.erph', wPrev, tPrev, '07:30', '08:30', 'Bahasa Melayu', '1 Alamanda', 'Disahkan', 'RPH lengkap dan jelas. Teruskan.', bm);
+    rph('guru1@demo.erph', wPrev, CU.addDays(tPrev, 1), '07:30', '08:30', 'Pendidikan Moral', '1 Bestari', 'Perlu Pembetulan', 'Sila lengkapkan Kriteria Kejayaan yang boleh diukur.', pm);
+    rph('guru2@demo.erph', wPrev, tPrev, '08:30', '09:30', 'Pendidikan Islam', '2 Cekal', 'Disahkan', 'Baik.', { sk: '[Contoh] 1.1 Al-Quran', sp: '[Contoh] 1.1.1', ob: 'Membaca surah pendek.', kr: 'Bacaan betul.', ak: 'Talaqqi dan tasmik.' });
+    // Minggu lama (ditutup): admin, guru1 & guru2 siap; penyelia tidak → contoh "tertunggak" (merah)
+    rph('admin@demo.erph', 'w2', tOld, '07:30', '08:30', 'Pendidikan Moral', '1 Alamanda', 'Disahkan', 'Baik.', pm);
+    rph('guru1@demo.erph', 'w2', tOld, '07:30', '08:30', 'Bahasa Melayu', '1 Alamanda', 'Disahkan', 'Baik.', bm);
+    rph('guru2@demo.erph', 'w2', tOld, '08:30', '09:30', 'Pendidikan Islam', '2 Cekal', 'Disahkan', 'Baik.', { sk: '[Contoh] 1.1', sp: '[Contoh] 1.1.1', ob: 'Membaca surah pendek.', kr: 'Bacaan betul.', ak: 'Talaqqi dan tasmik.' });
+    db.Pengumuman.push({ id: 'a1', tajuk: 'Penghantaran RPH Minggu Ini', kandungan: 'Sila hantar RPH sebelum jam 3.00 petang setiap Jumaat untuk semakan pentadbir.', sasaran: 'Semua', tarikh: today + 'T08:00:00', oleh: 'CIKGU PENTADBIR (DEMO)', aktif: 'ya' });
+    db.Tetapan.push({ kunci: 'nama_sekolah', nilai: 'SK Taman Anggerik' });
+    return db;
+  }
+
+  function loadDb() {
+    if (memDb) return memDb;
+    var s = lsGet(DB_KEY);
+    if (s) { try { memDb = JSON.parse(s); return memDb; } catch (e) { /* jana semula */ } }
+    memDb = seed(); saveDb(); return memDb;
+  }
+  function saveDb() { if (!lsSet(DB_KEY, JSON.stringify(memDb))) { /* storan penuh: kekal dalam memori */ } }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+  function DemoStore(db) { this.db = db; }
+  DemoStore.prototype.all = function (t) { return (this.db[t] || []).map(clone); };
+  DemoStore.prototype.add = function (t, o) { this.db[t].push(clone(o)); };
+  DemoStore.prototype.addMany = function (t, l) { var d = this.db[t]; l.forEach(function (o) { d.push(clone(o)); }); };
+  DemoStore.prototype.put = function (t, key, o) {
+    var d = this.db[t], i;
+    for (i = 0; i < d.length; i++) { if (d[i][key] === o[key]) { d[i] = clone(o); return; } }
+    d.push(clone(o));
+  };
+  DemoStore.prototype.del = function (t, key, val) { this.db[t] = this.db[t].filter(function (r) { return r[key] !== val; }); };
+  DemoStore.prototype.delWhere = function (t, fn) { this.db[t] = this.db[t].filter(function (r) { return !fn(r); }); };
+
+  function demoIdentity() {
+    var e = memUser || lsGet(USER_KEY);
+    var u = DEMO_USERS.filter(function (d) { return d.emel === e; })[0];
+    return u ? { email: u.emel, name: u.nama, avatar: '' } : null;
+  }
+
+  function demoCall(action, payload) {
+    var id = demoIdentity();
+    if (!id) { var e = new Error('Sila log masuk.'); e.code = 'AUTH'; throw e; }
+    var db = loadDb(), store = new DemoStore(db);
+    var ctx = { email: id.email, nama: id.name, gambar: id.avatar, today: demoToday(), nowIso: UI.nowLocalIso(), adminEmails: ['admin@demo.erph'] };
+    var out;
+    if (action === 'rph.simpanDrive') {
+      C.handle(store, ctx, 'rph.pdfInfo', { id: payload.id });
+      out = { url: '', nama: 'demo.pdf', folder: '', demo: true };
+    } else if (action === 'sistem.segerak') {
+      out = { sheet_url: '', folder_url: '', folder_guru: db.Guru.length, kiraan: C.handle(store, ctx, 'sistem.kiraan', {}), demo: true };
+    } else if (action === 'pustaka.importDskp') {
+      throw Object.assign(new Error('Import DSKP daripada Google Sheet tersedia dalam mod live. Dalam demo, gunakan tampal pukal.'), { code: 'DEMO' });
+    } else {
+      out = C.handle(store, ctx, action, payload || {});
+    }
+    if (C.isWrite(action)) saveDb();
+    return JSON.parse(JSON.stringify(out === undefined ? null : out));
+  }
+
+  ERPH.demoSwitch = function (emel) { memUser = emel; lsSet(USER_KEY, emel); };
+  ERPH.demoReset = function () { memDb = null; lsDel(DB_KEY); loadDb(); };
+
+  // =====================================================================
+  //  LIVE — Supabase Auth + Apps Script
+  // =====================================================================
+  var sb = null;
+  function initSupabase() {
+    if (sb) return Promise.resolve(sb);
+    if (!cfg.SUPABASE_URL || !cfg.SUPABASE_ANON_KEY || !cfg.API_URL) {
+      return Promise.reject(new Error('Konfigurasi belum lengkap. Isi SUPABASE_URL, SUPABASE_ANON_KEY dan API_URL dalam js/config.js.'));
+    }
+    return UI.loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js').then(function () {
+      sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
+        auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+      });
+      return sb;
+    });
+  }
+  function sessIdentity(s) {
+    if (!s || !s.user) return null;
+    var m = s.user.user_metadata || {};
+    return { email: String(s.user.email || '').toLowerCase(), name: m.full_name || m.name || '', avatar: m.avatar_url || m.picture || '', uid: s.user.id };
+  }
+
+  ERPH.auth = {
+    identity: null,
+    init: async function () {
+      if (ERPH.isDemo) { ERPH.auth.identity = demoIdentity(); return ERPH.auth.identity; }
+      var c = await initSupabase(), r = await c.auth.getSession();
+      ERPH.auth.identity = sessIdentity(r.data.session);
+      return ERPH.auth.identity;
+    },
+    loginGoogle: async function () {
+      var c = await initSupabase();
+      var back = location.origin + location.pathname;
+      var qp = { prompt: 'select_account' }; if (cfg.DOMAIN_GOOGLE) qp.hd = cfg.DOMAIN_GOOGLE;
+      var r = await c.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: back, queryParams: qp } });
+      if (r.error) throw r.error;
+    },
+    loginEmail: async function (email) {
+      var c = await initSupabase();
+      var r = await c.auth.signInWithOtp({ email: email, options: { emailRedirectTo: location.origin + location.pathname } });
+      if (r.error) throw r.error;
+    },
+    demoLogin: function (emel) { ERPH.demoSwitch(emel); ERPH.auth.identity = demoIdentity(); return ERPH.auth.identity; },
+    logout: async function () {
+      if (ERPH.isDemo) { memUser = null; lsDel(USER_KEY); }
+      else { var c = await initSupabase(); await c.auth.signOut(); }
+      ERPH.auth.identity = null;
+    },
+    token: async function () {
+      var c = await initSupabase(), r = await c.auth.getSession();
+      return r.data.session ? r.data.session.access_token : '';
+    },
+    uid: async function () {
+      if (ERPH.isDemo) return 'demo';
+      var c = await initSupabase(), r = await c.auth.getSession();
+      return r.data.session ? r.data.session.user.id : '';
+    }
+  };
+
+  var pending = 0;
+  function bar(on) {
+    var el = document.getElementById('topbar-load');
+    if (on && !el) { el = document.createElement('div'); el.id = 'topbar-load'; el.className = 'topbar-load'; document.body.appendChild(el); }
+    if (!on && el) el.remove();
+  }
+
+  /** Panggil aksi API. Pulangkan data atau lontar Error (dengan .code). */
+  ERPH.api = async function (action, payload, opt) {
+    opt = opt || {};
+    if (!opt.quiet) { pending++; bar(true); }
+    try {
+      if (ERPH.isDemo) {
+        await new Promise(function (r) { setTimeout(r, 25); });
+        return demoCall(action, payload);
+      }
+      var token = await ERPH.auth.token();
+      var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, 70000), res, j;
+      try {
+        res = await fetch(cfg.API_URL, {
+          method: 'POST', redirect: 'follow', signal: ctl.signal,
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: action, payload: payload || {}, token: token })
+        });
+        j = await res.json();
+      } catch (e) {
+        throw Object.assign(new Error(e.name === 'AbortError' ? 'Pelayan lambat bertindak. Cuba lagi.' : 'Tidak dapat menghubungi pelayan. Semak sambungan internet dan URL API.'), { code: 'RANGKAIAN' });
+      } finally { clearTimeout(t); }
+      if (!j.ok) {
+        var err = Object.assign(new Error(j.message || 'Ralat'), { code: j.code });
+        if ((j.code === 'AUTH' || j.code === 'DOMAIN') && ERPH.onAuthError) ERPH.onAuthError(err);
+        throw err;
+      }
+      return j.data;
+    } finally {
+      if (!opt.quiet) { pending--; if (!pending) bar(false); }
+    }
+  };
+
+  // =====================================================================
+  //  MEDIA — gambar profil (awam) & evidens (peribadi) melalui Supabase Storage
+  // =====================================================================
+  var signed = {};
+  function toBlobCompressed(file, max, q) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file), img = new Image();
+      img.onload = function () {
+        var s = Math.min(1, max / Math.max(img.width, img.height)), w = Math.round(img.width * s), h = Math.round(img.height * s);
+        var cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+        var cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h); cx.drawImage(img, 0, 0, w, h);
+        URL.revokeObjectURL(url);
+        cv.toBlob(function (b) { b ? resolve(b) : reject(new Error('Gagal memampatkan gambar.')); }, 'image/jpeg', q);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('Fail bukan gambar yang sah.')); };
+      img.src = url;
+    });
+  }
+  function blobToDataUrl(b) { return new Promise(function (r) { var f = new FileReader(); f.onload = function () { r(f.result); }; f.readAsDataURL(b); }); }
+
+  ERPH.media = {
+    /** kind: 'profil' | 'evidens' → pulangkan rujukan yang disimpan dalam Sheets */
+    upload: async function (kind, file) {
+      if (!file) throw new Error('Tiada fail.');
+      if (!/^image\//.test(file.type)) throw new Error('Sila pilih fail gambar.');
+      if (ERPH.isDemo) return blobToDataUrl(await toBlobCompressed(file, kind === 'profil' ? 256 : 560, 0.6));
+      var blob = await toBlobCompressed(file, kind === 'profil' ? 512 : 1280, 0.78);
+      var c = await initSupabase(), uid = await ERPH.auth.uid();
+      var bucket = kind === 'profil' ? cfg.BUCKET_PROFIL : cfg.BUCKET_EVIDENS;
+      var path = uid + '/' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7) + '.jpg';
+      var r = await c.storage.from(bucket).upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+      if (r.error) throw new Error('Gagal memuat naik gambar: ' + r.error.message);
+      if (kind === 'profil') return c.storage.from(bucket).getPublicUrl(path).data.publicUrl;
+      return 'ev:' + path;
+    },
+    resolve: async function (ref) {
+      if (!ref) return '';
+      if (ref.indexOf('ev:') !== 0) return ref;
+      var hit = signed[ref];
+      if (hit && hit.exp > Date.now()) return hit.url;
+      var c = await initSupabase(), r = await c.storage.from(cfg.BUCKET_EVIDENS).createSignedUrl(ref.slice(3), 3600);
+      if (r.error || !r.data) return '';
+      signed[ref] = { url: r.data.signedUrl, exp: Date.now() + 3300 * 1000 };
+      return r.data.signedUrl;
+    }
+  };
+  /** Isi src bagi <img data-ref="..."> (menyokong URL peribadi bertanda tangan). */
+  ERPH.hydrateMedia = function (root) {
+    UI.$$('img[data-ref]:not([data-ok])', root || document).forEach(function (img) {
+      img.setAttribute('data-ok', '1');
+      ERPH.media.resolve(img.getAttribute('data-ref')).then(function (u) { if (u) img.src = u; }).catch(function () { /* abaikan */ });
+    });
   };
 })();
