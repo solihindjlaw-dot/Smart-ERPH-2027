@@ -410,3 +410,16 @@ body:has(.modal-back) { overflow: hidden; }
 .tile .ti { background: var(--teal-50); color: var(--teal); }
 .tile:hover { border-color: var(--gold); }
 .chip.teal { background: var(--teal-50); color: var(--teal); border-color: var(--teal-100); }
+
+/* ---------- kredit pembangun ---------- */
+.kredit-btn { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; background: none; border: 0; padding: 8px 12px 2px; color: var(--muted); font-size: 11px; cursor: pointer; border-radius: 8px; }
+.kredit-btn svg { width: 12px; height: 12px; flex: none; color: var(--crest-red); }
+.kredit-btn:hover { color: var(--teal); }
+.kredit { text-align: center; padding: 4px 0 2px; }
+.kredit .logo { width: 54px; height: 54px; border-radius: 16px; font-size: 17px; margin: 0 auto 10px; }
+.kredit-lbl { font-family: var(--mono); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin-top: 18px; }
+.kredit-nama { font-size: 22px; font-weight: 800; color: var(--navy); margin: 2px 0 2px; }
+.kredit-hubungi { margin-top: 18px; padding-top: 14px; border-top: 1px dashed var(--line-2); }
+.kredit-hubungi p { font-size: 12.5px; color: var(--ink-2); }
+.kredit-tel { font-family: var(--mono); font-size: 18px; font-weight: 500; color: var(--navy); margin-top: 8px; }
+.kredit .btn { text-decoration: none; }
