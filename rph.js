@@ -47,7 +47,7 @@
 
       function btns(r) {
         var edit = r.status === 'Draf' || r.status === 'Perlu Pembetulan', b = '';
-        if (edit) b += '<button class="btn sm" data-a="edit" type="button">' + UI.icon('edit') + 'Kemas Kini</button><button class="btn sm teal" data-a="hantar" type="button">' + UI.icon('send') + 'Hantar</button>';
+        if (edit) b += '<button class="btn sm" data-a="edit" type="button">' + UI.icon('edit') + 'Kemas Kini</button>' + (r.status === 'Perlu Pembetulan' ? '<button class="btn sm teal" data-a="hantar" type="button">' + UI.icon('send') + 'Hantar Semula</button>' : '');
         else b += '<button class="btn sm" data-a="lihat" type="button">' + UI.icon('eye') + (open[r.id] ? 'Tutup' : 'Lihat') + '</button>';
         if (r.status === 'Dihantar') b += '<button class="btn sm" data-a="tarik" type="button">' + UI.icon('undo') + 'Tarik Balik</button>';
         b += '<button class="btn sm" data-a="refleksi" type="button">' + UI.icon('message') + 'Refleksi</button>';
@@ -55,6 +55,17 @@
           '<button class="btn sm" data-a="drive" type="button">' + UI.icon('cloud') + 'Simpan ke Drive</button>';
         if (edit) b += '<button class="btn sm danger icon" data-a="padam" type="button" title="Padam" aria-label="Padam">' + UI.icon('trash') + '</button>';
         return b;
+      }
+
+      // Penghantaran dibuat sekali bagi seminggu penuh; penyelia hanya menerima RPH selepas butang ini ditekan
+      function hantarBanner(m, st, locked) {
+        if (!st.j) return '';
+        var belum = st.draf + st.betul;
+        if (belum) {
+          return '<div class="alert info" style="margin-bottom:14px">' + UI.icon('send') + '<div class="grow"><b>' + belum + ' RPH belum dihantar</b>Isi semua RPH minggu ini, kemudian hantar sekali gus. Penyelia hanya menerima RPH selepas anda menekan <b>Hantar Minggu Ini</b>.</div>' +
+            '<button class="btn primary" data-top="hantarMinggu" type="button">' + UI.icon('send') + 'Hantar Minggu Ini</button></div>';
+        }
+        return '<div class="alert ok" style="margin-bottom:14px">' + UI.icon('check') + '<div class="grow"><b>RPH Minggu ' + esc(m ? m.no : '') + ' telah dihantar</b>Semua ' + st.j + ' RPH sudah sampai kepada penyelia. Gunakan <i>Tarik Balik</i> pada RPH jika perlu mengubah suai.</div></div>';
       }
 
       function draw() {
@@ -74,6 +85,7 @@
           '<h2 style="font-size:19px;margin:3px 0">' + esc(m ? UI.fmtRange(m.mula, m.tamat).replace(/ – /, ' – ') : '') + '</h2>' +
           '<div class="small muted">' + st.j + ' RPH · ' + st.tunggu + ' menunggu · ' + st.sah + ' disahkan · ' + st.betul + ' perlu pembetulan · ' + st.draf + ' draf</div></div>' +
           '<div class="prog"><div class="row" style="justify-content:space-between;margin-bottom:5px"><span>Kemajuan penyerahan</span><b>' + pct + '%</b></div><div class="progress"><i style="width:' + pct + '%"></i></div></div></div></div>' +
+          hantarBanner(m, st, locked) +
           (list.length ? list.map(function (r) {
             return '<div class="rph-item" data-id="' + esc(r.id) + '"><div class="top-line"><h3>' + esc(r.subjek) + '</h3><span class="muted small">' + esc(r.kelas) + '</span>' + UI.statusChip(r.status) +
               (r.pdf_url ? '<a class="chip teal" href="' + esc(r.pdf_url) + '" target="_blank" rel="noopener">' + UI.icon('cloud') + 'Di Drive</a>' : '') + '</div>' +
@@ -119,7 +131,7 @@
 
         var modal = UI.modal({
           title: r ? 'Kemas kini RPH' : 'Tambah RPH', wide: true, sticky: true, body: body,
-          footer: '<button class="btn" data-close type="button">Batal</button><button class="btn" data-save="draf" type="button">Simpan Draf</button><button class="btn teal" data-save="hantar" type="button">' + UI.icon('send') + 'Simpan &amp; Hantar</button>'
+          footer: '<button class="btn" data-close type="button">Batal</button><button class="btn primary" data-save="draf" type="button">' + (r && r.status === 'Perlu Pembetulan' ? 'Simpan' : 'Simpan Draf') + '</button>' + (r && r.status === 'Perlu Pembetulan' ? '<button class="btn teal" data-save="hantar" type="button">' + UI.icon('send') + 'Simpan &amp; Hantar Semula</button>' : '')
         });
         var f = modal.el.querySelector('#f-rph');
         function setTulisan(t) {
@@ -285,11 +297,21 @@
           UI.run(b, async function () {
             var saved = await ERPH.api('rph.simpan', o); current = saved;
             if (hantar) { saved = await ERPH.api('rph.hantar', { id: saved.id }); autoDrive(saved); }
-            modal.close(); UI.toast(hantar ? 'RPH dihantar untuk pengesahan.' : 'RPH disimpan sebagai draf.', 'ok'); await load(); await refreshBadge();
+            modal.close(); UI.toast(hantar ? 'RPH dihantar semula untuk pengesahan.' : (current && current.status === 'Perlu Pembetulan' ? 'RPH disimpan.' : 'RPH disimpan sebagai draf. Hantar bersama RPH lain melalui Hantar Minggu Ini.'), 'ok'); await load(); await refreshBadge();
           }).catch(function () { if (current && !r) load(); });
         });
       }
 
+      // simpan PDF ke Drive satu demi satu (di latar) selepas Hantar Minggu
+      function autoDriveSemua(senarai) {
+        if (ERPH.isDemo || S.tetapan.auto_drive === 'tidak' || !senarai || !senarai.length) return;
+        (async function () {
+          var gagal = 0;
+          for (var i = 0; i < senarai.length; i++) { try { await ERPH.rphPdf(senarai[i], { drive: true, quiet: true }); } catch (e) { gagal++; } }
+          if (gagal) UI.toast('RPH dihantar, tetapi ' + gagal + ' PDF belum dapat disimpan ke Drive. Cuba "Simpan ke Drive" kemudian.');
+          load();
+        })();
+      }
       function autoDrive(rec) {
         if (ERPH.isDemo || S.tetapan.auto_drive === 'tidak') return;
         ERPH.rphPdf(rec, { drive: true, quiet: true }).then(function () { load(); }).catch(function () { UI.toast('RPH dihantar, tetapi PDF belum dapat disimpan ke Drive. Cuba "Simpan ke Drive" kemudian.'); });
@@ -312,6 +334,20 @@
       UI.on(v, 'click', '[data-top]', async function (e, b) {
         var k = b.dataset.top;
         if (k === 'tambah') return openEditor(null);
+        if (k === 'hantarMinggu') {
+          var m0 = ERPH.mingguById(mid), n0 = res.rph.filter(function (x) { return x.status === 'Draf' || x.status === 'Perlu Pembetulan'; }).length;
+          if (!(await UI.confirm({ title: 'Hantar RPH Minggu ' + (m0 ? m0.no : ''), message: 'Hantar ' + n0 + ' RPH Minggu ' + (m0 ? m0.no : '') + ' kepada penyelia untuk pengesahan?', note: 'Semua RPH yang belum dihantar akan dihantar serentak. Selepas dihantar, RPH tidak boleh dikemas kini kecuali ditarik balik.', ok: 'Hantar Minggu Ini' }))) return;
+          return UI.run(b, async function () {
+            var x;
+            try { x = await ERPH.api('rph.hantarMinggu', { minggu_id: mid }); }
+            catch (er) {
+              if (er && er.code === 'SAH') { UI.modal({ title: 'Minggu belum boleh dihantar', body: '<p>' + esc(er.message) + '</p><p class="hint" style="margin-top:8px">Tiada RPH yang dihantar. Lengkapkan RPH di atas, kemudian tekan Hantar Minggu Ini semula.</p>', footer: '<button class="btn primary" data-close type="button">Faham</button>' }); return; }
+              throw er;
+            }
+            UI.toast(x.dihantar + ' RPH Minggu ' + x.minggu_no + ' dihantar kepada penyelia.', 'ok');
+            autoDriveSemua(x.rph); await load(); await refreshBadge();
+          }).catch(function () { });
+        }
         if (k === 'salin') {
           if (!(await UI.confirm({ title: 'Salin minggu lepas', message: 'Salin semua RPH minggu sebelumnya ke ' + UI.minggu(ERPH.mingguById(mid)) + '? RPH akan menjadi draf baharu (refleksi dikosongkan).', ok: 'Salin' }))) return;
           UI.run(b, async function () { var r = await ERPH.api('rph.salin', { ke: mid }); UI.toast(r.disalin + ' RPH disalin daripada Minggu ' + r.dari + (r.dilangkau ? ' (' + r.dilangkau + ' dilangkau)' : '') + '.', 'ok'); await load(); await refreshBadge(); }).catch(function () { });
