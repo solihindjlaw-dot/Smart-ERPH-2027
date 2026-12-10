@@ -12,7 +12,7 @@ window.ERPH_CONFIG = {
   API_URL: 'https://script.google.com/macros/s/AKfycby5dupg5VYA9D2jJG7wvW-4goENoQjLF0RP-r6s_twc5Hzk92pbi_WtcVXw_yLfzSF-/exec',
 
   // Projek Supabase (Settings → API)
-  SUPABASE_URL: 'https://jwwbojoiavyushmfmpnc.supabase.co/rest/v1/',
+  SUPABASE_URL: 'https://jwwbojoiavyushmfmpnc.supabase.co',
   SUPABASE_ANON_KEY: 'sb_publishable_nH8U2eQZE2-mDXolXqH5Gg_b6qgS0Ub',
 
   // Nama baldi storan (dicipta oleh supabase/setup.sql)
