@@ -75,7 +75,7 @@
     var m = /[A-Za-z\u00C0-\u024F\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.exec(s || '');
     return m && /[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF]/.test(m[0]) ? 'rtl' : 'ltr';
   }
-  function jataUrl() { try { return new URL('jata.png', location.href).href; } catch (e) { return 'jata.png'; } }
+  function jataUrl() { try { return new URL('img/jata.png', location.href).href; } catch (e) { return 'img/jata.png'; } }
 
   function fmtTarikhMs(iso) {
     var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); if (!m) return '';
@@ -99,13 +99,23 @@
   function tarikhSemak(r) { return r.tarikh_semak ? fmtTarikhMs(String(r.tarikh_semak).slice(0, 10)) : ''; }
 
   /** Blok "Pengesahan Pentadbir" di bawah jadual RPH: status, tarikh, nama penyemak dan ulasan. */
-  function pengesahanHtml(r) {
+  function sahDataUrl(s) { return /^data:image\/png;base64,[A-Za-z0-9+\/]+=*$/.test(s || '') ? s : ''; }
+  /** Imej tandatangan + (nama, jawatan) — hanya imej PNG berformat sah dipaparkan. */
+  function tandatanganHtml(t, tinggi) {
+    var d = t && sahDataUrl(t.data); if (!d) return '';
+    return '<img src="' + d + '" alt="" style="height:' + (tinggi || 46) + 'px;max-width:220px;display:block;margin-bottom:2px">' +
+      '<div style="font-size:11.5px">(' + esc(t.nama || '') + ')' + (t.jawatan ? '<br>' + esc(t.jawatan) : '') + '</div>';
+  }
+
+  function pengesahanHtml(r, tt) {
     var disemak = r.status === 'Disahkan' || r.status === 'Perlu Pembetulan';
+    var sig = r.status === 'Disahkan' ? tandatanganHtml(tt, 46) : '';
     return '<div class="pg" dir="ltr"><div class="pgh">PENGESAHAN PENTADBIR</div>' +
       '<table><colgroup><col style="width:21.5%"><col style="width:39.1%"><col style="width:15.5%"><col style="width:23.9%"></colgroup>' +
       '<tr><td class="l">STATUS</td><td class="v">' + statusHtml(r.status) + '</td><td class="l">TARIKH</td><td class="v">' + esc(disemak ? tarikhSemak(r) : '') + '</td></tr>' +
       '<tr><td class="l">DISEMAK OLEH</td><td class="v" colspan="3">' + esc(disemak ? r.disemak_oleh : '') + '</td></tr>' +
-      '<tr><td class="l">ULASAN</td><td class="v" colspan="3">' + esc(r.ulasan || (disemak ? '—' : '')) + '</td></tr></table></div>';
+      '<tr><td class="l">ULASAN</td><td class="v" colspan="3">' + esc(r.ulasan || (disemak ? '—' : '')) + '</td></tr>' +
+      (sig ? '<tr><td class="l">TANDATANGAN</td><td class="v" colspan="3" style="padding:6px 9px">' + sig + '</td></tr>' : '') + '</table></div>';
   }
 
   /** HTML dokumen RPH tunggal. r = RPH (ada guru_nama, minggu_no). opt = {ulasan: true} papar ulasan pentadbir di bawah jadual; opt.pengesahan = blok Pengesahan Pentadbir. */
@@ -118,7 +128,7 @@
       '<div class="t">RANCANGAN PENGAJARAN HARIAN (Minggu ' + esc(r.minggu_no || '') + ')</div></div>';
     var note = opt.ulasan && r.ulasan ? '<div class="nb"><b>Ulasan' + (r.disemak_oleh ? ' (' + esc(r.disemak_oleh) + ')' : '') + ':</b> ' + esc(r.ulasan) + '</div>' : '';
 
-    if (opt.pengesahan) note = pengesahanHtml(r);
+    if (opt.pengesahan) note = pengesahanHtml(r, opt.tandatangan);
 
     function lbl(txt, span, cls) { return '<td class="l ' + (cls || '') + '"' + (span ? ' colspan="' + span + '"' : '') + '>' + esc(txt) + '</td>'; }
     function val(txt, span, raw) { return '<td class="v"' + (span ? ' colspan="' + span + '"' : '') + ' dir="' + (raw ? 'rtl' : dirOf(txt)) + '">' + (raw ? txt : esc(txt || '')) + '</td>'; }
@@ -169,6 +179,9 @@
     var cnt = { 'Disahkan': 0, 'Dihantar': 0, 'Perlu Pembetulan': 0, 'Draf': 0 }, penyemak = {};
     list.forEach(function (r) { cnt[r.status] = (cnt[r.status] || 0) + 1; if (r.status === 'Disahkan' && r.disemak_oleh) penyemak[r.disemak_oleh] = 1; });
     var nama = Object.keys(penyemak);
+    // tandatangan pada ruang "Disahkan oleh" hanya jika SEMUA RPH disahkan oleh seorang penyemak yang sama dan beliau mempunyai tandatangan
+    var emelSah = {}; list.forEach(function (r) { if (r.status === 'Disahkan') emelSah[r.disemak_emel || r.disemak_oleh || ''] = 1; });
+    var kunciSah = Object.keys(emelSah), tt = info.tandatangan && kunciSah.length === 1 && cnt['Disahkan'] === list.length ? info.tandatangan[kunciSah[0]] : null;
     var head = '<div class="hd"><img src="' + esc(jataUrl()) + '" alt=""><div class="k">KEMENTERIAN PENDIDIKAN MALAYSIA</div>' +
       '<div class="t">RINGKASAN RANCANGAN PENGAJARAN HARIAN (Minggu ' + esc(info.minggu_no || '') + ')</div></div>';
     function lbl(t) { return '<td class="l">' + esc(t) + '</td>'; }
@@ -190,7 +203,9 @@
       '<tr><td class="l">BIL</td><td class="l">HARI / TARIKH</td><td class="l">MASA</td><td class="l">SUBJEK</td><td class="l">KELAS</td><td class="l">STATUS</td></tr>' + rows + '</table>';
     var sig = '<table class="sig" style="margin-top:16px"><colgroup><col style="width:50%"><col style="width:50%"></colgroup><tr>' +
       '<td><b>DISEDIAKAN OLEH</b>(' + esc(info.guru_nama || '') + ')<br>Guru</td>' +
-      '<td><b>DISAHKAN OLEH</b>(' + esc(nama.length === 1 ? nama[0] : '') + ')<br>Pentadbir / Penyelia</td></tr></table>';
+      (tt && sahDataUrl(tt.data)
+        ? '<td><b style="margin-bottom:6px">DISAHKAN OLEH</b>' + tandatanganHtml(tt, 56) + '</td></tr></table>'
+        : '<td><b>DISAHKAN OLEH</b>(' + esc(nama.length === 1 ? nama[0] : '') + ')<br>Pentadbir / Penyelia</td></tr></table>');
     return '<div class="rd rd-ms" dir="ltr">' + head + meta + tbl + sig + '</div>';
   };
 
