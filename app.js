@@ -104,6 +104,12 @@
         (n.id === 'rph' && tg ? '<span class="badge" title="Minggu ditutup — RPH belum lengkap">' + tg + '</span>' : '') + '</a>';
     }).join('');
     UI.hydrateIcons($('.side-foot'));
+    if (!$('#btn-kredit')) {
+      var kb = document.createElement('button');
+      kb.id = 'btn-kredit'; kb.type = 'button'; kb.className = 'kredit-btn'; kb.innerHTML = UI.icon('heart') + 'Kredit pembangun';
+      $('.side-foot').appendChild(kb);
+      kb.addEventListener('click', bukaKredit);
+    }
     if (ERPH.isDemo) {
       $('#demo-bar').hidden = false;
       $('#demo-switch').innerHTML = ERPH.demoUsers.map(function (d) {
@@ -112,6 +118,26 @@
     }
     ERPH.hydrateMedia($('#userchip'));
     markNav();
+  }
+  // ---- kredit pembangun (butang kecil di bawah sidebar). No. telefon boleh ditetapkan di sini atau melalui ERPH_CONFIG.KREDIT_TELEFON
+  var KREDIT = { nama: 'Solihin Fatin', peranan: 'Pembangun sistem', telefon: '013-5102177' };
+  function bukaKredit() {
+    document.body.classList.remove('nav-open');
+    var tel = String((window.ERPH_CONFIG && ERPH_CONFIG.KREDIT_TELEFON) || KREDIT.telefon || '').trim();
+    var d = tel.replace(/\D/g, '');
+    if (d.indexOf('0') === 0) d = '60' + d.slice(1);
+    var hubungi = d ? '<div class="kredit-hubungi"><p>Berminat menggunakan sistem ini di sekolah anda? Hubungi pembangun:</p>' +
+      '<div class="kredit-tel">' + esc(tel) + '</div>' +
+      '<div class="row" style="justify-content:center;margin-top:10px"><a class="btn primary" href="tel:+' + esc(d) + '">' + UI.icon('user') + 'Telefon</a>' +
+      '<a class="btn teal" href="https://wa.me/' + esc(d) + '" target="_blank" rel="noopener noreferrer">' + UI.icon('message') + 'WhatsApp</a></div></div>' : '';
+    UI.modal({
+      title: 'Kredit',
+      body: '<div class="kredit"><div class="logo">eR</div><div class="eyebrow">SMART eRPH</div>' +
+        '<div class="small muted">Sistem Pengurusan Rancangan Pengajaran Harian</div>' +
+        '<div class="kredit-lbl">Dibangunkan oleh</div><div class="kredit-nama">' + esc(KREDIT.nama) + '</div>' +
+        '<div class="small muted">' + esc(KREDIT.peranan) + '</div>' + hubungi + '</div>',
+      footer: '<button class="btn primary" data-close type="button">Tutup</button>'
+    });
   }
   function markNav() {
     var cur = (location.hash.replace(/^#\/?/, '').split('?')[0].split('/')[0]) || 'dashboard';
